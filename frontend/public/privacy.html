@@ -54,6 +54,7 @@
       h1 { margin: 0 0 6px; font-size: 26px; }
       h2 { margin: 24px 0 8px; font-size: 18px; }
       p, li { font-size: 14px; color: var(--muted); }
+      a { color: var(--brand); }
       .meta { font-size: 12px; color: var(--subtle); margin-bottom: 18px; }
       .highlight {
         background: var(--brand-soft);
@@ -63,6 +64,13 @@
         padding: 12px 16px;
         font-size: 13px;
         margin: 16px 0;
+      }
+      code {
+        background: #f1f5f9;
+        padding: 2px 5px;
+        border-radius: 4px;
+        font-size: 12px;
+        color: var(--navy);
       }
       footer {
         max-width: 780px;
@@ -92,78 +100,105 @@
       <article class="card">
         <h1>Privacy Policy</h1>
         <p class="meta">
-          Effective date: <strong>[EFFECTIVE-DATE]</strong> &middot; Operator:
-          <strong>[YOUR-LEGAL-ENTITY-OR-NAME]</strong>
+          Effective date: <strong>2026-12-27</strong> &middot; Operator:
+          <strong>Mohit Suwalka</strong> (Individual, India)
         </p>
 
         <div class="highlight">
-          <strong>Key commitment:</strong> CleanSheet AI does not store your AI provider API keys on
-          its servers or in browser storage, and never transmits worksheet data to an external AI
+          <strong>Key summary:</strong> CleanSheet AI does not persist worksheet payloads or BYOK
+          API keys after request processing, and never sends worksheet data to an external AI
           provider without your explicit consent.
         </div>
 
-        <h2>1. Basic Cleaning Mode (No AI Provider)</h2>
+        <h2>1. Basic Cleaning Mode (No AI API Key Required)</h2>
         <p>
-          When you use Data Quality Profiling, Manual Cleaning, or pipeline previews, your selected
-          worksheet range is sent over HTTPS to the CleanSheet AI backend API solely to compute the
-          requested profile or preview in memory. No data is persisted to a database or shared with
-          external AI providers in Basic Cleaning mode.
+          Basic Cleaning features (Data Quality Profiling, Trim Spaces, Remove Duplicates, Find and
+          Replace, Standardize Text, and Handle Missing Values) do not require an AI API key. When
+          you run profiling or a cleaning preview, your selected worksheet data is sent over HTTPS
+          to the CleanSheet AI backend solely to compute the requested analysis or preview in memory.
+          It is not sent to external AI providers and is not stored in a database after the request
+          completes.
         </p>
 
         <h2>2. BYOK API Key Handling</h2>
         <ul>
           <li>
-            <strong>Session-only client memory:</strong> API keys you enter in <em>Connect Your AI</em>
-            are kept strictly in React in-memory state. They are never saved to
-            <code>localStorage</code>, <code>sessionStorage</code>, cookies, IndexedDB, or
-            <code>manifest.xml</code>.
+            <strong>Session-only frontend memory:</strong> API keys you enter in
+            <em>Connect Your AI</em> are held in frontend React memory for the active session only.
+            They are not intentionally persisted in <code>localStorage</code>,
+            <code>sessionStorage</code>, cookies, IndexedDB, or <code>manifest.xml</code>.
           </li>
           <li>
-            <strong>Immediate clearing:</strong> Keys are cleared from memory when you click
-            <em>Disconnect &amp; Clear Key</em>, switch away from <em>Connect Your AI</em> mode, or
-            close the task pane.
+            <strong>Clearing behavior:</strong> Keys are cleared from application memory when you
+            click <em>Disconnect &amp; Clear Key</em>, switch away from <em>Connect Your AI</em>
+            mode, or close the task pane.
           </li>
           <li>
-            <strong>No server-side storage or logging:</strong> Keys are passed per request over
-            HTTPS using request headers (never URL query parameters) to fulfill the single request
-            and are immediately discarded. CleanSheet AI does not log API keys, authorization
-            headers, or raw provider error bodies.
+            <strong>Transmission in request headers:</strong> When you test a connection or request
+            an AI cleaning plan, your key is sent in request headers over HTTPS (never in URL query
+            parameters) through the CleanSheet AI backend to your selected AI provider.
+          </li>
+          <li>
+            <strong>No application logging or persistence:</strong> CleanSheet AI application code
+            does not intentionally log or persist BYOK API keys, authorization headers, or raw
+            provider error bodies.
           </li>
         </ul>
 
-        <h2>3. Minimal Data Sent to External AI Providers</h2>
+        <h2>3. External AI Providers &amp; Explicit Consent</h2>
         <p>
-          Before generating an AI cleaning plan, CleanSheet AI requires you to check an explicit
-          privacy consent box. With your consent, only the following minimum data is forwarded to
-          the AI provider you selected (OpenAI, Google Gemini, or Anthropic Claude):
+          AI processing requires your explicit consent via the privacy consent checkbox before a
+          request is sent. When you consent, the AI planning prompt contains only the limited data
+          described by the application:
         </p>
         <ul>
           <li>Column headers and row/column counts</li>
-          <li>Up to 5 sample rows (each cell truncated to a maximum of 40 characters)</li>
+          <li>Up to 5 sample rows, with a maximum of 40 characters per cell</li>
           <li>Your natural-language cleaning prompt</li>
         </ul>
         <p>
-          The full worksheet is <strong>not</strong> sent to the external AI provider. Once sent,
-          data handling is also governed by your chosen AI provider&apos;s privacy policy and terms.
+          The full worksheet is not sent to the external AI provider. Please review the privacy
+          policy and data-handling terms of your selected AI provider (OpenAI, Google Gemini, or
+          Anthropic Claude) before sending any data.
         </p>
 
-        <h2>4. Security &amp; Safety Controls</h2>
+        <h2>4. Transient Processing, Infrastructure Logs &amp; Rate Limiting</h2>
         <ul>
-          <li>All production frontend-to-backend communication requires HTTPS.</li>
           <li>
-            AI outputs are validated against a strict allowlist of deterministic operations; no
-            arbitrary AI-generated code is executed.
+            <strong>No persistent storage by CleanSheet AI:</strong> CleanSheet AI does not persist
+            worksheet payloads or BYOK keys after request processing completes.
           </li>
           <li>
-            Original Excel worksheets are never overwritten automatically; approved output is
-            written to a new worksheet only.
+            <strong>Third-party infrastructure:</strong> Hosting and AI infrastructure providers —
+            including Vercel (frontend hosting), Render (backend hosting), and your selected AI
+            provider — may process technical or request information (such as IP addresses, request
+            timestamps, paths, status codes, or user agents) under their own applicable privacy
+            policies.
+          </li>
+          <li>
+            <strong>In-memory rate-limit counters:</strong> To protect AI endpoints from abuse, the
+            backend temporarily maintains short-lived, in-memory rate-limit counters associated with
+            client IP addresses. These counters exist only in process memory, reset when the server
+            restarts, and are used solely for rate limiting.
           </li>
         </ul>
 
-        <h2>5. Contact</h2>
+        <h2>5. Excel Workbook Safety</h2>
+        <ul>
+          <li>
+            AI responses are validated against a strict allowlist of deterministic cleaning
+            operations; CleanSheet AI does not execute arbitrary AI-generated code.
+          </li>
+          <li>
+            Original worksheets are never overwritten automatically. Approved output is written
+            exclusively to a new worksheet.
+          </li>
+        </ul>
+
+        <h2>6. Contact</h2>
         <p>
-          For privacy questions or requests, contact: <strong>[YOUR-PRIVACY-EMAIL]</strong>
-          (Address placeholder: <strong>[YOUR-POSTAL-ADDRESS-IF-APPLICABLE]</strong>).
+          For privacy questions or inquiries, contact Mohit Suwalka at
+          <a href="mailto:rohitsuwalka616@gmail.com">rohitsuwalka616@gmail.com</a>.
         </p>
       </article>
     </main>
@@ -173,7 +208,7 @@
       <nav aria-label="Legal links">
         <a href="/support">Support</a>
         <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Use</a>
+        <a href="/terms">Terms of Service</a>
       </nav>
     </footer>
   </body>

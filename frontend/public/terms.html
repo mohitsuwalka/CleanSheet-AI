@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Terms of Use — CleanSheet AI</title>
+    <title>Terms of Service — CleanSheet AI</title>
     <style>
       :root {
         --bg: #f8fafc;
@@ -52,6 +52,7 @@
       h1 { margin: 0 0 6px; font-size: 26px; }
       h2 { margin: 24px 0 8px; font-size: 18px; }
       p, li { font-size: 14px; color: var(--muted); }
+      a { color: var(--brand); }
       .meta { font-size: 12px; color: var(--subtle); margin-bottom: 18px; }
       footer {
         max-width: 780px;
@@ -79,65 +80,91 @@
 
     <main>
       <article class="card">
-        <h1>Terms of Use</h1>
+        <h1>Terms of Service</h1>
         <p class="meta">
-          Effective date: <strong>[EFFECTIVE-DATE]</strong> &middot; Operator:
-          <strong>[YOUR-LEGAL-ENTITY-OR-NAME]</strong> &middot; Jurisdiction:
-          <strong>[YOUR-COUNTRY-OR-JURISDICTION]</strong>
+          Effective date: <strong>2026-12-27</strong> &middot; Operator:
+          <strong>Mohit Suwalka</strong> (Individual, India)
         </p>
 
         <h2>1. Acceptance of Terms</h2>
         <p>
-          By accessing or using the CleanSheet AI Excel Add-in and supporting backend API, you agree
-          to these Terms of Use. If you do not agree, do not use the service.
+          By using the CleanSheet AI Microsoft Excel Add-in and supporting backend API, you agree
+          to these Terms of Service. If you do not agree, do not use the service.
         </p>
 
-        <h2>2. Bring Your Own Key (BYOK) Billing Responsibility</h2>
+        <h2>2. Cleaning Modes &amp; BYOK Responsibility</h2>
         <ul>
           <li>
-            <strong>Basic Cleaning</strong> requires no AI provider API key.
+            <strong>Basic Cleaning mode:</strong> Provides deterministic data quality profiling
+            and manual cleaning operations (Trim Spaces, Remove Duplicates, Find and Replace,
+            Standardize Text, and Handle Missing Values) without requiring an AI API key.
           </li>
           <li>
-            <strong>Connect Your AI (BYOK)</strong> requires your own API key from a supported
-            provider (OpenAI, Google Gemini, or Anthropic Claude). You are solely responsible for
-            all API usage charges billed by your chosen provider.
+            <strong>Connect Your AI (BYOK) mode:</strong> Allows you to connect your own API key
+            from OpenAI, Google Gemini, or Anthropic Claude to generate structured cleaning plans.
           </li>
           <li>
-            Consumer subscriptions (such as ChatGPT Plus, Gemini Advanced, or Claude Pro) do not
-            automatically include API access.
+            <strong>Your responsibilities:</strong> You are solely responsible for your own AI
+            provider API keys, provider billing and usage charges, account permissions, and any
+            data-sharing decisions you make when consenting to AI processing.
+          </li>
+          <li>
+            <strong>Consumer subscriptions:</strong> A consumer ChatGPT, Gemini, or Claude
+            subscription does not automatically provide API access. API usage requires developer
+            API credentials from the chosen provider.
           </li>
         </ul>
 
-        <h2>3. Non-Destructive Cleaning &amp; User Review</h2>
+        <h2>3. Availability &amp; Current Service Limits</h2>
+        <ul>
+          <li>
+            CleanSheet AI is provided without any promise of uninterrupted availability or error-free
+            operation.
+          </li>
+          <li>
+            The backend is hosted on Render Free, which may introduce cold-start delays after
+            periods of inactivity.
+          </li>
+          <li>
+            Requests for profiling and cleaning previews currently enforce maximum limits of
+            <strong>10,000 rows</strong>, <strong>100 columns</strong>, and
+            <strong>100,000 cells</strong> per request.
+          </li>
+          <li>
+            The AI connection test (<code>/api/v1/ai/test</code>) and AI plan generation
+            (<code>/api/v1/ai/plan</code>) endpoints currently enforce an in-memory limit of
+            <strong>10 requests per minute per client IP per endpoint</strong>, subject to
+            instance restarts and deployment configuration.
+          </li>
+        </ul>
+
+        <h2>4. Non-Destructive Output &amp; Formula Handling</h2>
         <p>
-          CleanSheet AI generates previews and writes approved cleaned values to a new worksheet
-          without modifying your original worksheet. Where source cells contain formulas, output
-          cells receive calculated values rather than copied formulas. You remain responsible for
-          reviewing every proposed step and Before/After preview before approving output and for
-          maintaining backups of important workbooks.
+          Approved cleaning output is written to a new worksheet rather than overwriting the source
+          worksheet. Where source cells contain formulas, output cells may be written as calculated
+          values rather than preserved as live formulas. You should retain backups of important
+          workbooks and review all previews and cleaned results before relying on them.
         </p>
-
-        <h2>4. Acceptable Use &amp; User Responsibilities</h2>
-        <ul>
-          <li>You are responsible for ensuring you have the right to process any workbook data you load or consent to send to an external AI provider.</li>
-          <li>You must safeguard your own API keys and revoke them with your provider if compromised.</li>
-          <li>You must not attempt to abuse, bypass rate limits, or disrupt the service.</li>
-        </ul>
 
         <h2>5. Disclaimer of Warranties &amp; Limitation of Liability</h2>
         <p>
           CleanSheet AI is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without
-          warranties of any kind, express or implied, including fitness for a particular purpose,
-          accuracy, or uninterrupted availability. To the maximum extent permitted by law,
-          <strong>[YOUR-LEGAL-ENTITY-OR-NAME]</strong> shall not be liable for any indirect,
-          incidental, or consequential damages arising from your use of the service or reliance on
-          cleaned outputs.
+          warranties of any kind, whether express or implied, including implied warranties of
+          accuracy, reliability, or fitness for a particular purpose. To the extent permitted by
+          applicable law, Mohit Suwalka is not responsible for any indirect, incidental, or
+          consequential loss, data loss, provider billing charges, or errors arising from your use
+          of CleanSheet AI or reliance on cleaned outputs.
         </p>
 
-        <h2>6. Changes &amp; Contact</h2>
+        <h2>6. Governing Law</h2>
         <p>
-          These terms may be updated from time to time. Questions may be directed to:
-          <strong>[YOUR-CONTACT-EMAIL]</strong>.
+          These terms are intended to be governed by the laws of India, subject to applicable law.
+        </p>
+
+        <h2>7. Changes &amp; Contact</h2>
+        <p>
+          These terms may be updated as the product evolves. For questions, contact Mohit Suwalka
+          at <a href="mailto:rohitsuwalka616@gmail.com">rohitsuwalka616@gmail.com</a>.
         </p>
       </article>
     </main>
@@ -147,7 +174,7 @@
       <nav aria-label="Legal links">
         <a href="/support">Support</a>
         <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Use</a>
+        <a href="/terms">Terms of Service</a>
       </nav>
     </footer>
   </body>

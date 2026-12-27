@@ -101,7 +101,35 @@ export default function App() {
       </main>
 
       <footer className="border-t border-surface-border bg-surface px-4 py-2.5 text-center text-[11px] text-navy-subtle">
-        CleanSheet AI &middot; v1.0.0
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>CleanSheet AI &middot; v1.0.0</span>
+          <nav aria-label="Support and legal links" className="inline-flex items-center gap-2.5">
+            <a
+              href="/support"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-brand hover:underline"
+            >
+              Support
+            </a>
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-brand hover:underline"
+            >
+              Privacy
+            </a>
+            <a
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-brand hover:underline"
+            >
+              Terms
+            </a>
+          </nav>
+        </div>
       </footer>
     </div>
   );

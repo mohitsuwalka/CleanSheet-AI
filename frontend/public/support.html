@@ -55,6 +55,7 @@
       h1 { margin: 0 0 8px; font-size: 26px; }
       h2 { margin: 24px 0 8px; font-size: 18px; }
       p, li { font-size: 14px; color: var(--muted); }
+      a { color: var(--brand); }
       .notice {
         background: var(--brand-soft);
         border: 1px solid var(--brand-border);
@@ -98,14 +99,48 @@
     <main>
       <article class="card">
         <h1>Support</h1>
-        <p>Help and troubleshooting information for the CleanSheet AI Microsoft Excel Add-in.</p>
-
-        <h2>Contact Information</h2>
         <p>
-          For support inquiries, bug reports, or security disclosures, contact:
-          <strong>[YOUR-SUPPORT-EMAIL]</strong>
+          Help and beginner-friendly troubleshooting for the CleanSheet AI Microsoft Excel Add-in.
         </p>
-        <p>Documentation / Issue Tracker: <strong>[YOUR-SUPPORT-OR-DOCS-URL]</strong></p>
+
+        <h2>Contact &amp; Documentation</h2>
+        <ul>
+          <li>
+            <strong>Support email:</strong>
+            <a href="mailto:rohitsuwalka616@gmail.com">rohitsuwalka616@gmail.com</a>
+          </li>
+          <li>
+            <strong>Documentation:</strong>
+            <a href="https://github.com/mohitsuwalka/CleanSheet-AI" target="_blank" rel="noopener noreferrer">
+              https://github.com/mohitsuwalka/CleanSheet-AI
+            </a>
+          </li>
+          <li>
+            <strong>Live application:</strong>
+            <a href="https://clean-sheet-ai-mu.vercel.app">
+              https://clean-sheet-ai-mu.vercel.app
+            </a>
+          </li>
+        </ul>
+        <p>Support is provided on a best-effort basis without a guaranteed response time or SLA.</p>
+
+        <h2>Quick Start</h2>
+        <ol>
+          <li>Open a workbook in Microsoft Excel and select the cells you want to inspect.</li>
+          <li>Click <strong>Read Selected Range</strong> to load the data into CleanSheet AI.</li>
+          <li>
+            Click <strong>Analyze Data</strong> for an automatic Data Quality Score and findings
+            table (no API key required).
+          </li>
+          <li>
+            Use <strong>Manual Cleaning Toolbox</strong> (or connect your own API key in
+            <strong>Connect Your AI</strong>) to preview changes before approving them.
+          </li>
+          <li>
+            Review the Before/After preview, check the approval box, and click
+            <strong>Create Cleaned Worksheet</strong>.
+          </li>
+        </ol>
 
         <h2>Supported Excel Platforms</h2>
         <ul>
@@ -114,45 +149,38 @@
           <li>Microsoft Excel on the web</li>
         </ul>
 
-        <h2>Cleaning Modes</h2>
-        <ul>
-          <li>
-            <strong>Basic Cleaning (No AI Required):</strong> Read Selected Range, Automatic Data
-            Quality Profiler, Trim Spaces, Remove Duplicates, Find and Replace, Standardize Text,
-            and Handle Missing Values. Works without any API key.
-          </li>
-          <li>
-            <strong>Connect Your AI (BYOK):</strong> Connect your own API key from OpenAI, Google
-            Gemini, or Anthropic Claude to convert natural-language prompts into validated,
-            structured cleaning plans.
-          </li>
-          <li>
-            <strong>Local AI (Coming Soon):</strong> Planned support for local OpenAI-compatible
-            runtimes such as Ollama and LM Studio.
-          </li>
-        </ul>
-
         <div class="notice">
           <strong>Safety reminder:</strong> CleanSheet AI never overwrites your original worksheet
           automatically. All approved cleaning operations are written exclusively to a new
-          worksheet (e.g., <code>Cleaned Data</code>).
+          worksheet (for example, <code>Cleaned Data</code>).
         </div>
 
         <h2>Common Questions</h2>
         <ul>
           <li>
+            <strong>Does Basic Cleaning require an API key?</strong>
+            No. Data Quality Profiling and all five manual cleaning operations work without any AI
+            provider key.
+          </li>
+          <li>
             <strong>Does ChatGPT Plus, Gemini Advanced, or Claude Pro include API access?</strong>
-            No. BYOK mode requires a developer API key from the provider&apos;s API console.
+            No. BYOK mode requires a developer API key from OpenAI, Google AI Studio, or Anthropic
+            Console.
           </li>
           <li>
-            <strong>Where is my API key stored?</strong> Your key is held in React memory only for
-            the active session and is cleared when you disconnect or switch away from Connect Your
-            AI mode.
+            <strong>Why does the first request sometimes take longer?</strong>
+            The backend runs on Render Free, which can experience a short cold-start delay after
+            inactivity. Wait a moment and click Check or retry.
           </li>
           <li>
-            <strong>Why did I see HTTP 429?</strong> AI connection tests and plan generation are
-            rate-limited per IP address to protect backend stability. Wait for the retry interval
-            and try again.
+            <strong>Why did I see HTTP 429?</strong>
+            The AI connection test and AI plan endpoints allow 10 requests per minute per client IP
+            per endpoint. Wait for the retry period shown in the error and try again.
+          </li>
+          <li>
+            <strong>Where can I read the Privacy Policy and Terms of Service?</strong>
+            See the <a href="/privacy">Privacy Policy</a> and
+            <a href="/terms">Terms of Service</a>.
           </li>
         </ul>
       </article>
@@ -163,7 +191,7 @@
       <nav aria-label="Legal links">
         <a href="/support">Support</a>
         <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Use</a>
+        <a href="/terms">Terms of Service</a>
       </nav>
     </footer>
   </body>
