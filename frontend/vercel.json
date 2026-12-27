@@ -27,7 +27,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://appsforoffice.microsoft.com; connect-src 'self' https://YOUR-RENDER-BACKEND.onrender.com https://appsforoffice.microsoft.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.sharepoint.com https://*.microsoft365.com;"
+          "value": "default-src 'self'; script-src 'self' https://appsforoffice.microsoft.com; connect-src 'self' https://cleansheet-ai-vl02.onrender.com https://appsforoffice.microsoft.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data: https:; frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.sharepoint.com https://*.microsoft365.com;"
         }
       ]
     }
