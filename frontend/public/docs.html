@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Documentation — CleanSheet AI</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --border: #e2e8f0;
+        --navy: #0f172a;
+        --muted: #475569;
+        --subtle: #64748b;
+        --brand: #15803d;
+        --brand-soft: #f0fdf4;
+        --brand-border: #bbf7d0;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--navy);
+        line-height: 1.6;
+      }
+      header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 16px 24px;
+      }
+      .header-inner {
+        max-width: 820px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 16px;
+        color: var(--navy);
+        text-decoration: none;
+      }
+      .top-nav a {
+        font-size: 13px;
+        color: var(--muted);
+        text-decoration: none;
+        margin-left: 16px;
+      }
+      .top-nav a:hover { color: var(--brand); }
+      main {
+        max-width: 820px;
+        margin: 32px auto;
+        padding: 0 20px 48px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 28px;
+        margin-bottom: 20px;
+      }
+      h1 { margin: 0 0 8px; font-size: 26px; }
+      h2 { margin: 26px 0 10px; font-size: 18px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+      h3 { margin: 16px 0 6px; font-size: 15px; color: var(--navy); }
+      p, li { font-size: 14px; color: var(--muted); }
+      a { color: var(--brand); }
+      .notice {
+        background: var(--brand-soft);
+        border: 1px solid var(--brand-border);
+        color: var(--brand);
+        border-radius: 8px;
+        padding: 12px 16px;
+        font-size: 13px;
+        margin: 16px 0;
+      }
+      .table-wrap { overflow-x: auto; margin: 12px 0; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td {
+        border: 1px solid var(--border);
+        padding: 8px 10px;
+        text-align: left;
+      }
+      th { background: #f1f5f9; color: var(--navy); font-weight: 600; }
+      td { color: var(--muted); }
+      code {
+        background: #f1f5f9;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 12px;
+        color: var(--navy);
+      }
+      footer {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 16px 20px 36px;
+        border-top: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--subtle);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      footer a { color: var(--muted); text-decoration: none; margin-left: 14px; }
+      footer a:hover { color: var(--brand); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <a class="brand" href="/">
+          <img src="/assets/icon-32.png" alt="CleanSheet AI logo" width="24" height="24" />
+          <span>CleanSheet AI</span>
+        </a>
+        <nav class="top-nav" aria-label="Primary navigation">
+          <a href="/">Home</a>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <article class="card">
+        <h1>CleanSheet AI Documentation</h1>
+        <p>
+          CleanSheet AI is a Microsoft Excel Add-in that helps you inspect, validate, and clean
+          messy spreadsheet data using deterministic manual tools and optional natural-language AI
+          planning.
+        </p>
+
+        <div class="notice">
+          <strong>Non-destructive by design:</strong> CleanSheet AI never overwrites your original
+          worksheet automatically. Approved output is always written to a new worksheet (for
+          example, <code>Cleaned Data</code>).
+        </div>
+
+        <h2>1. Supported Platforms</h2>
+        <ul>
+          <li>Microsoft Excel Desktop on Windows (Microsoft 365, Excel 2016/2019 or later)</li>
+          <li>Microsoft Excel Desktop on Mac (Microsoft 365, Excel 2016/2019 or later)</li>
+          <li>Microsoft Excel for the web</li>
+        </ul>
+
+        <h2>2. Basic Cleaning Mode (No AI Key Required)</h2>
+        <p>
+          The default <strong>Basic Cleaning</strong> tab works without any AI provider API key.
+          Select cells in your worksheet, click <strong>Read Selected Range</strong> to load
+          values, displayed text, formulas, and number formats, and then run profiling or manual
+          cleaning operations.
+        </p>
+
+        <h2>3. Automatic Data Quality Profiler</h2>
+        <p>
+          Click <strong>Analyze Data</strong> after reading a range to generate a transparent Data
+          Quality Score out of 100 and a detailed findings table. The profiler checks for:
+        </p>
+        <ul>
+          <li>Duplicate rows (after trimming whitespace)</li>
+          <li>Missing or blank cells (including whitespace-only cells)</li>
+          <li>Invalid email addresses</li>
+          <li>Leading and trailing whitespace</li>
+          <li>Inconsistent text casing across repeated values</li>
+          <li>Empty rows and empty columns (without double-counting their cells as missing)</li>
+          <li>Potentially inconsistent data types and numeric values stored as text</li>
+        </ul>
+
+        <h2>4. Manual Cleaning Operations</h2>
+        <p>
+          Open the <strong>Manual Cleaning Toolbox</strong> to run any of five deterministic
+          operations:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Operation</th>
+                <th>What It Does</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Trim Spaces</strong></td>
+                <td>Removes leading and trailing whitespace on text values only; preserves internal spaces and numbers.</td>
+              </tr>
+              <tr>
+                <td><strong>Remove Duplicates</strong></td>
+                <td>Removes duplicate rows across all columns while keeping the first occurrence and preserving headers.</td>
+              </tr>
+              <tr>
+                <td><strong>Find &amp; Replace</strong></td>
+                <td>Replaces literal matching text using exact or contains matching, with optional case sensitivity.</td>
+              </tr>
+              <tr>
+                <td><strong>Standardize Text</strong></td>
+                <td>Converts text values to <code>UPPERCASE</code>, <code>lowercase</code>, or <code>Title Case</code> for all or selected columns.</td>
+              </tr>
+              <tr>
+                <td><strong>Handle Missing Values</strong></td>
+                <td>Fills blank or whitespace-only cells with an explicit value you choose, for all or selected columns.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>5. Connect Your AI (BYOK Setup)</h2>
+        <p>
+          Switch to the <strong>Connect Your AI</strong> tab to describe cleaning steps in plain
+          language using your own API key (Bring Your Own Key).
+        </p>
+        <ul>
+          <li><strong>Supported cloud providers:</strong> OpenAI, Google Gemini, and Anthropic Claude.</li>
+          <li><strong>Billing note:</strong> You pay your chosen AI provider directly. Consumer subscriptions (such as ChatGPT Plus, Gemini Advanced, or Claude Pro) do not automatically include API access.</li>
+          <li><strong>Session-only keys:</strong> API keys stay in React memory only for the active session and are not saved to browser storage or backend files. Keys are cleared when you click <strong>Disconnect &amp; Clear Key</strong>, switch modes, or close the task pane.</li>
+          <li><strong>Privacy consent:</strong> Before calling the AI provider, you must explicitly consent to sending column headers, row/column counts, up to 5 sample rows (max 40 characters per cell), and your prompt. The full worksheet is not sent.</li>
+          <li><strong>Safe execution:</strong> AI output is strictly validated into the five allowlisted cleaning operations above. CleanSheet AI never executes arbitrary AI-generated code.</li>
+        </ul>
+        <p>
+          <em>Local AI (Ollama / LM Studio)</em> is shown as a coming-soon mode and is not active in
+          this release.
+        </p>
+
+        <h2>6. Preview, Approval &amp; Creating a Cleaned Worksheet</h2>
+        <ol>
+          <li>Generate a preview (either <strong>Preview Changes</strong> in Basic Cleaning or <strong>Preview Accepted Steps</strong> after accepting/rejecting AI-proposed steps).</li>
+          <li>Inspect the <strong>Changes</strong>, <strong>Before</strong>, and <strong>After</strong> tabs along with summary counts and warnings.</li>
+          <li>Check the explicit approval checkbox (and the formula acknowledgement checkbox if formulas are present).</li>
+          <li>Click <strong>Create Cleaned Worksheet</strong>. CleanSheet AI creates a new unique sheet (e.g., <code>Cleaned Data</code>, <code>Cleaned Data 2</code>) and leaves your original worksheet untouched.</li>
+        </ol>
+
+        <h2>7. Formula Handling Limitations</h2>
+        <p>
+          When your selected range contains Excel formulas, CleanSheet AI warns you before writing
+          output. The new cleaned worksheet receives the <strong>calculated values</strong> rather
+          than copied live formulas. Keep your original worksheet as the source of live formulas.
+        </p>
+
+        <h2>8. Current Request Limits</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Limit</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Maximum rows per request</td>
+                <td>10,000 rows</td>
+              </tr>
+              <tr>
+                <td>Maximum columns per request</td>
+                <td>100 columns</td>
+              </tr>
+              <tr>
+                <td>Maximum total cells per request</td>
+                <td>100,000 cells</td>
+              </tr>
+              <tr>
+                <td>AI connection test (<code>/api/v1/ai/test</code>)</td>
+                <td>10 requests per minute per client IP (in-memory, resets on restart)</td>
+              </tr>
+              <tr>
+                <td>AI plan generation (<code>/api/v1/ai/plan</code>)</td>
+                <td>10 requests per minute per client IP (in-memory, resets on restart)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>9. Troubleshooting</h2>
+        <h3>Backend connection errors</h3>
+        <p>
+          Click <strong>Check</strong> in the Backend Service card on the Basic Cleaning tab to
+          confirm the API status is <strong>API Online</strong>. If it remains offline, check your
+          internet connection and try again after a few seconds.
+        </p>
+        <h3>Render cold starts</h3>
+        <p>
+          The backend runs on Render Free, which spins down after inactivity. The first request
+          after an idle period may take extra time (often 30–60 seconds) while the server wakes up.
+          Wait a moment and retry your action.
+        </p>
+        <h3>Excel add-in loading problems</h3>
+        <p>
+          Close and reopen the CleanSheet AI task pane from the Excel <strong>Home</strong> tab,
+          or refresh the page in Excel for the web. Confirm you are using a supported Excel version
+          and have network access to <code>https://clean-sheet-ai-mu.vercel.app</code> and
+          <code>https://appsforoffice.microsoft.com</code>.
+        </p>
+        <h3>AI provider connection errors</h3>
+        <ul>
+          <li><strong>Invalid credentials (401/403):</strong> Verify your API key is active and copied without extra spaces.</li>
+          <li><strong>Model not found / retired (404):</strong> Choose a currently suggested model from the dropdown (for example, <code>gemini-3.5-flash-lite</code> for Google Gemini).</li>
+          <li><strong>Rate limit (429):</strong> Wait for the retry period shown in the error message before trying again.</li>
+        </ul>
+
+        <h2>10. Contact Support</h2>
+        <p>
+          Questions or bug reports? Email
+          <a href="mailto:rohitsuwalka616@gmail.com">rohitsuwalka616@gmail.com</a> or visit the
+          <a href="/support">Support page</a>.
+        </p>
+      </article>
+    </main>
+
+    <footer>
+      <span>CleanSheet AI &middot; v1.0.0</span>
+      <nav aria-label="Legal and documentation links">
+        <a href="/">Home</a>
+        <a href="/docs">Docs</a>
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+      </nav>
+    </footer>
+  </body>
+</html>

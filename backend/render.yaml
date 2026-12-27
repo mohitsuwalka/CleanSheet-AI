@@ -1,7 +1,5 @@
 # Render Blueprint for CleanSheet AI FastAPI Backend
 # No secrets or API keys are stored in this file.
-# Replace YOUR-VERCEL-APP.vercel.app with your deployed HTTPS Vercel origin
-# before deploying to production.
 
 services:
   - type: web
@@ -25,7 +23,7 @@ services:
       - key: TRUST_PROXY_HEADERS
         value: "true"
       - key: CORS_ORIGINS
-        value: https://YOUR-VERCEL-APP.vercel.app
+        value: https://clean-sheet-ai-mu.vercel.app
       - key: AI_TEST_RATE_LIMIT_PER_MINUTE
         value: "10"
       - key: AI_PLAN_RATE_LIMIT_PER_MINUTE
