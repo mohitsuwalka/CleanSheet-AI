@@ -1,0 +1,36 @@
+# Render Blueprint for CleanSheet AI FastAPI Backend
+# No secrets or API keys are stored in this file.
+# Replace YOUR-VERCEL-APP.vercel.app with your deployed HTTPS Vercel origin
+# before deploying to production.
+
+services:
+  - type: web
+    name: cleansheet-ai-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.18"
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ALLOW_SERVER_AI_FALLBACK
+        value: "false"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: CORS_ORIGINS
+        value: https://YOUR-VERCEL-APP.vercel.app
+      - key: AI_TEST_RATE_LIMIT_PER_MINUTE
+        value: "10"
+      - key: AI_PLAN_RATE_LIMIT_PER_MINUTE
+        value: "10"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: LLM_TIMEOUT_SECONDS
+        value: "30"

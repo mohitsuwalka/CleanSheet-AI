@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Local HTTPS dev certs
+certs/
+*.pem
+*.key
+*.crt
+
+# Logs & caches
+*.log
+.eslintcache
+.vite/
