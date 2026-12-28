@@ -3,13 +3,18 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Download,
   Eye,
   FilePlus2,
   Info,
   Loader2,
   Wrench,
 } from 'lucide-react';
-import { previewCleaning } from '../services/apiClient';
+import {
+  exportCleanedWorkbook,
+  previewCleaning,
+  triggerBlobDownload,
+} from '../services/apiClient';
 import { createCleanedWorksheet, ExcelReadError } from '../services/excelService';
 import type {
   CleanPreviewResponse,
@@ -25,6 +30,7 @@ import type {
 interface ManualCleaningCardProps {
   hostInfo: ExcelHostInfo;
   rangeData: ExcelRangeData | null;
+  sourceFile?: File | null;
 }
 
 type PreviewTab = 'changes' | 'before' | 'after';
@@ -139,8 +145,13 @@ function DataGridPreview({
   );
 }
 
-export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardProps) {
+export function ManualCleaningCard({
+  hostInfo,
+  rangeData,
+  sourceFile = null,
+}: ManualCleaningCardProps) {
   const isExcel = hostInfo.environment === 'excel';
+  const canExportFile = !isExcel && Boolean(sourceFile);
   const [operation, setOperation] = useState<ManualCleanOperationType>('trim_whitespace');
   const [selectedCols, setSelectedCols] = useState<number[]>([]);
 
@@ -163,6 +174,7 @@ export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardPr
   const [isApplying, setIsApplying] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [createdResult, setCreatedResult] = useState<CreatedWorksheetResult | null>(null);
+  const [downloadedFilename, setDownloadedFilename] = useState<string | null>(null);
 
   // Reset preview & approval whenever source range or operation changes
   useEffect(() => {
@@ -171,6 +183,7 @@ export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardPr
     setFormulaAcknowledged(false);
     setError(null);
     setCreatedResult(null);
+    setDownloadedFilename(null);
   }, [rangeData?.address, operation]);
 
   // Reset column selection when range column count changes
@@ -245,7 +258,7 @@ export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardPr
   };
 
   const canCreateWorksheet = Boolean(
-    isExcel &&
+    (isExcel || canExportFile) &&
       preview &&
       approved &&
       (!preview.contains_formulas || formulaAcknowledged) &&
@@ -261,9 +274,21 @@ export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardPr
     setIsApplying(true);
     setError(null);
     setCreatedResult(null);
+    setDownloadedFilename(null);
     try {
-      const result = await createCleanedWorksheet(preview.cleaned_values, 'Cleaned Data');
-      setCreatedResult(result);
+      if (isExcel) {
+        const result = await createCleanedWorksheet(preview.cleaned_values, 'Cleaned Data');
+        setCreatedResult(result);
+      } else if (sourceFile) {
+        const { blob, downloadName } = await exportCleanedWorkbook({
+          cleanedValues: preview.cleaned_values,
+          originalFilename: sourceFile.name,
+          sheetName: 'Cleaned Data',
+          originalFile: sourceFile,
+        });
+        triggerBlobDownload(blob, downloadName);
+        setDownloadedFilename(downloadName);
+      }
       setApproved(false);
       setFormulaAcknowledged(false);
     } catch (err) {
@@ -554,6 +579,19 @@ export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardPr
             </div>
           )}
 
+          {downloadedFilename && (
+            <div className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Downloaded &ldquo;{downloadedFilename}&rdquo;</p>
+                <p className="mt-0.5 text-[11px]">
+                  Your original uploaded file was never modified. Other worksheets were preserved
+                  for .xlsx uploads.
+                </p>
+              </div>
+            </div>
+          )}
+
           {createdResult && (
             <div className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -731,12 +769,17 @@ export function ManualCleaningCard({ hostInfo, rangeData }: ManualCleaningCardPr
                   {isApplying ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Creating Worksheet...
+                      {isExcel ? 'Creating Worksheet...' : 'Preparing Download...'}
                     </>
-                  ) : (
+                  ) : isExcel ? (
                     <>
                       <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Create Cleaned Worksheet
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Download Cleaned Excel (.xlsx)
                     </>
                   )}
                 </button>

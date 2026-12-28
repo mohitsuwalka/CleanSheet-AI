@@ -255,3 +255,25 @@ export interface PipelinePreviewResponse {
   changes_truncated: boolean;
   total_changes_count: number;
 }
+
+export interface ParsedSheetData {
+  name: string;
+  address: string;
+  row_count: number;
+  column_count: number;
+  values: ExcelCellValue[][];
+  text: string[][];
+  formulas: ExcelCellValue[][];
+  number_format: string[][];
+  non_empty_cell_count: number;
+  is_empty: boolean;
+  contains_formulas: boolean;
+  formula_cell_count: number;
+}
+
+export interface ParsedWorkbookResponse {
+  file_name: string;
+  file_type: 'xlsx' | 'csv';
+  sheet_names: string[];
+  sheets: ParsedSheetData[];
+}

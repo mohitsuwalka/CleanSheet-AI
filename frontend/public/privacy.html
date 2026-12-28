@@ -166,7 +166,11 @@
         <ul>
           <li>
             <strong>No persistent storage by CleanSheet AI:</strong> CleanSheet AI does not persist
-            worksheet payloads or BYOK keys after request processing completes.
+            worksheet payloads, uploaded files, or BYOK keys after request processing completes.
+            Application-level file parsing and export use in-memory buffers (<code>BytesIO</code>);
+            however, FastAPI/Starlette&apos;s multipart parser may transiently spool uploaded file
+            data larger than 1 MB to OS temporary storage until the request finishes and the upload
+            handle is closed.
           </li>
           <li>
             <strong>Third-party infrastructure:</strong> Hosting and AI infrastructure providers —

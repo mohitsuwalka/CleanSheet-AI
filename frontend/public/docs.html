@@ -273,6 +273,10 @@
                 <td>AI plan generation (<code>/api/v1/ai/plan</code>)</td>
                 <td>10 requests per minute per client IP (in-memory, resets on restart)</td>
               </tr>
+              <tr>
+                <td>File upload &amp; export (<code>/api/v1/files/parse</code>, <code>/api/v1/files/export</code>)</td>
+                <td>20 requests per minute per client IP per endpoint (10 MB max file size; in-memory counters)</td>
+              </tr>
             </tbody>
           </table>
         </div>

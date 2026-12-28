@@ -135,3 +135,29 @@ def rate_limit_ai_plan(
         window_seconds=settings.rate_limit_window_seconds,
         trust_proxy_headers=settings.trust_proxy_headers,
     )
+
+
+def rate_limit_file_parse(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    _enforce_limit(
+        request=request,
+        bucket="file_parse",
+        limit=settings.file_parse_rate_limit_per_minute,
+        window_seconds=settings.rate_limit_window_seconds,
+        trust_proxy_headers=settings.trust_proxy_headers,
+    )
+
+
+def rate_limit_file_export(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    _enforce_limit(
+        request=request,
+        bucket="file_export",
+        limit=settings.file_export_rate_limit_per_minute,
+        window_seconds=settings.rate_limit_window_seconds,
+        trust_proxy_headers=settings.trust_proxy_headers,
+    )

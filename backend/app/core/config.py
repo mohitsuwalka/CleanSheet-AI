@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # In-memory API rate limiting (single backend instance only; resets on restart).
     ai_test_rate_limit_per_minute: int = 10
     ai_plan_rate_limit_per_minute: int = 10
+    file_parse_rate_limit_per_minute: int = 20
+    file_export_rate_limit_per_minute: int = 20
     rate_limit_window_seconds: int = 60
     trust_proxy_headers: bool = False
 

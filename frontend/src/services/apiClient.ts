@@ -9,10 +9,12 @@ import type {
   CleanPreviewRequest,
   CleanPreviewResponse,
   HealthResponse,
+  ParsedWorkbookResponse,
   PipelinePreviewRequest,
   PipelinePreviewResponse,
   QualityReport,
 } from '../types/api';
+import type { ExcelCellValue } from '../types/excel';
 
 const RAW_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
@@ -140,4 +142,89 @@ export function previewCleaningPipeline(
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function parseUploadedFile(file: File): Promise<ParsedWorkbookResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(`${API_BASE_URL}/api/v1/files/parse`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const errBody = (await response.json()) as { detail?: unknown; message?: unknown };
+      if (typeof errBody.message === 'string') {
+        detail = `: ${errBody.message}`;
+      } else if (typeof errBody.detail === 'string') {
+        detail = `: ${errBody.detail}`;
+      }
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+    throw new ApiClientError(
+      `Upload failed (${response.status} ${response.statusText})${detail}`,
+      response.status
+    );
+  }
+
+  return (await response.json()) as ParsedWorkbookResponse;
+}
+
+export async function exportCleanedWorkbook(params: {
+  cleanedValues: ExcelCellValue[][];
+  originalFilename: string;
+  sheetName?: string;
+  originalFile?: File | null;
+}): Promise<{ blob: Blob; downloadName: string }> {
+  const formData = new FormData();
+  formData.append('cleaned_values_json', JSON.stringify(params.cleanedValues));
+  formData.append('sheet_name', params.sheetName ?? 'Cleaned Data');
+  formData.append('original_filename', params.originalFilename);
+  if (params.originalFile && params.originalFile.name.toLowerCase().endsWith('.xlsx')) {
+    formData.append('original_file', params.originalFile);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/v1/files/export`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const errBody = (await response.json()) as { detail?: unknown; message?: unknown };
+      if (typeof errBody.message === 'string') {
+        detail = `: ${errBody.message}`;
+      }
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+    throw new ApiClientError(
+      `Export failed (${response.status} ${response.statusText})${detail}`,
+      response.status
+    );
+  }
+
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const safeBase = params.originalFilename.replace(/\.[^.]+$/, '') || 'workbook';
+  const downloadName = match?.[1] ?? `${safeBase}_cleaned.xlsx`;
+  const blob = await response.blob();
+  return { blob, downloadName };
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

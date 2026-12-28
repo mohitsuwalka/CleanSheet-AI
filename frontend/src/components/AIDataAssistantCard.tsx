@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Download,
   Eye,
   FilePlus2,
   Info,
@@ -11,8 +12,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  exportCleanedWorkbook,
   generateAIPlan,
   previewCleaningPipeline,
+  triggerBlobDownload,
 } from '../services/apiClient';
 import { createCleanedWorksheet, ExcelReadError } from '../services/excelService';
 import type {
@@ -32,6 +35,7 @@ interface AIDataAssistantCardProps {
   hostInfo: ExcelHostInfo;
   rangeData: ExcelRangeData | null;
   byokSession: ByokCredentials | null;
+  sourceFile?: File | null;
 }
 
 type PreviewTab = 'changes' | 'before' | 'after';
@@ -138,8 +142,10 @@ export function AIDataAssistantCard({
   hostInfo,
   rangeData,
   byokSession,
+  sourceFile = null,
 }: AIDataAssistantCardProps) {
   const isExcel = hostInfo.environment === 'excel';
+  const canExportFile = !isExcel && Boolean(sourceFile);
   const [prompt, setPrompt] = useState<string>('');
   const [privacyConsent, setPrivacyConsent] = useState<boolean>(false);
 
@@ -156,6 +162,7 @@ export function AIDataAssistantCard({
   const [isApplying, setIsApplying] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [createdResult, setCreatedResult] = useState<CreatedWorksheetResult | null>(null);
+  const [downloadedFilename, setDownloadedFilename] = useState<string | null>(null);
 
   // Clear stale plans/previews when the loaded Excel range or active BYOK connection changes
   useEffect(() => {
@@ -267,7 +274,7 @@ export function AIDataAssistantCard({
   };
 
   const canCreateWorksheet = Boolean(
-    isExcel &&
+    (isExcel || canExportFile) &&
       pipelinePreview &&
       finalApproved &&
       (!pipelinePreview.contains_formulas || formulaAcknowledged) &&
@@ -283,10 +290,22 @@ export function AIDataAssistantCard({
     setIsApplying(true);
     setError(null);
     setCreatedResult(null);
+    setDownloadedFilename(null);
 
     try {
-      const result = await createCleanedWorksheet(pipelinePreview.cleaned_values, 'Cleaned Data');
-      setCreatedResult(result);
+      if (isExcel) {
+        const result = await createCleanedWorksheet(pipelinePreview.cleaned_values, 'Cleaned Data');
+        setCreatedResult(result);
+      } else if (sourceFile) {
+        const { blob, downloadName } = await exportCleanedWorkbook({
+          cleanedValues: pipelinePreview.cleaned_values,
+          originalFilename: sourceFile.name,
+          sheetName: 'Cleaned Data',
+          originalFile: sourceFile,
+        });
+        triggerBlobDownload(blob, downloadName);
+        setDownloadedFilename(downloadName);
+      }
       setFinalApproved(false);
       setFormulaAcknowledged(false);
     } catch (err) {
@@ -436,6 +455,19 @@ export function AIDataAssistantCard({
             >
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden="true" />
               <p className="text-[11px]">{error}</p>
+            </div>
+          )}
+
+          {downloadedFilename && (
+            <div className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Downloaded &ldquo;{downloadedFilename}&rdquo;</p>
+                <p className="mt-0.5 text-[11px]">
+                  Your original uploaded file was never modified. Other worksheets were preserved
+                  for .xlsx uploads.
+                </p>
+              </div>
             </div>
           )}
 
@@ -725,12 +757,17 @@ export function AIDataAssistantCard({
                   {isApplying ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Creating Worksheet...
+                      {isExcel ? 'Creating Worksheet...' : 'Preparing Download...'}
                     </>
-                  ) : (
+                  ) : isExcel ? (
                     <>
                       <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Create Cleaned Worksheet
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Download Cleaned Excel (.xlsx)
                     </>
                   )}
                 </button>

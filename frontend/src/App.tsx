@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AIDataAssistantCard } from './components/AIDataAssistantCard';
 import { AIProviderCard } from './components/AIProviderCard';
 import { FeatureRoadmap } from './components/FeatureRoadmap';
+import { FileUploadCard } from './components/FileUploadCard';
 import { Header } from './components/Header';
 import { HealthStatusCard } from './components/HealthStatusCard';
 import { HostStatusBanner } from './components/HostStatusBanner';
@@ -22,6 +23,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [rangeData, setRangeData] = useState<ExcelRangeData | null>(null);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const isExcel = hostInfo.environment === 'excel';
 
   // BYOK credentials are held strictly in React in-memory state.
   // Never persisted to localStorage, sessionStorage, cookies, IndexedDB, or backend files.
@@ -68,9 +71,20 @@ export default function App() {
 
         {mode === 'basic' && (
           <>
-            <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={setRangeData} />
+            {isExcel ? (
+              <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={setRangeData} />
+            ) : (
+              <FileUploadCard
+                onRangeLoaded={setRangeData}
+                onSourceFileChanged={setUploadedFile}
+              />
+            )}
             <QualityReportCard rangeData={rangeData} />
-            <ManualCleaningCard hostInfo={hostInfo} rangeData={rangeData} />
+            <ManualCleaningCard
+              hostInfo={hostInfo}
+              rangeData={rangeData}
+              sourceFile={uploadedFile}
+            />
             <HealthStatusCard
               health={health}
               error={error}
@@ -88,11 +102,19 @@ export default function App() {
               onConnect={setByokSession}
               onDisconnect={() => setByokSession(null)}
             />
-            <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={setRangeData} />
+            {isExcel ? (
+              <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={setRangeData} />
+            ) : (
+              <FileUploadCard
+                onRangeLoaded={setRangeData}
+                onSourceFileChanged={setUploadedFile}
+              />
+            )}
             <AIDataAssistantCard
               hostInfo={hostInfo}
               rangeData={rangeData}
               byokSession={byokSession}
+              sourceFile={uploadedFile}
             />
           </>
         )}
