@@ -459,7 +459,11 @@ export function AIDataAssistantCard({
           )}
 
           {downloadedFilename && (
-            <div className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand">
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand"
+            >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
                 <p className="font-semibold">Downloaded &ldquo;{downloadedFilename}&rdquo;</p>
@@ -472,7 +476,11 @@ export function AIDataAssistantCard({
           )}
 
           {createdResult && (
-            <div className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand">
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-start gap-2 rounded-md border border-brand-border bg-brand-soft p-2.5 text-xs text-brand"
+            >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
                 <p className="font-semibold">Created worksheet &ldquo;{createdResult.sheetName}&rdquo;</p>
