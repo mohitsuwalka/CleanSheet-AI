@@ -237,6 +237,25 @@ export interface PipelineStepSummary {
   warnings: string[];
 }
 
+export interface QualityCategoryDelta {
+  category: string;
+  label: string;
+  before_count: number;
+  after_count: number;
+  delta: number;
+  status: 'improved' | 'unchanged' | 'worse';
+}
+
+export interface QualityComparison {
+  before_score: number;
+  after_score: number;
+  score_delta: number;
+  before_grade: 'Excellent' | 'Good' | 'Fair' | 'Needs Attention';
+  after_grade: 'Excellent' | 'Good' | 'Fair' | 'Needs Attention';
+  status: 'improved' | 'unchanged' | 'decreased';
+  category_deltas: QualityCategoryDelta[];
+}
+
 export interface PipelinePreviewResponse {
   summary: string;
   has_header: boolean;
@@ -254,6 +273,7 @@ export interface PipelinePreviewResponse {
   changes: CellChange[];
   changes_truncated: boolean;
   total_changes_count: number;
+  quality_comparison?: QualityComparison | null;
 }
 
 export interface ParsedSheetData {

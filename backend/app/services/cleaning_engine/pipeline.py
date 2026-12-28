@@ -15,6 +15,11 @@ from app.schemas.ai import (
     PipelineStepSummary,
 )
 from app.schemas.cleaning import CellChange, CleanPreviewRequest
+from app.schemas.quality import (
+    AnalyzeRequest,
+    QualityCategoryDelta,
+    QualityComparison,
+)
 from app.services.cleaning_engine.cleaner import (
     _count_formula_cells,
     _preview_str,
@@ -25,7 +30,107 @@ from app.services.cleaning_engine.profiler import (
     _format_cell_ref,
     _is_blank,
     _parse_start_cell,
+    profile_dataset,
 )
+
+
+def _category_delta(
+    category: str,
+    label: str,
+    before_count: int,
+    after_count: int,
+) -> QualityCategoryDelta:
+    delta = after_count - before_count
+    status = "improved" if delta < 0 else "worse" if delta > 0 else "unchanged"
+    return QualityCategoryDelta(
+        category=category,
+        label=label,
+        before_count=before_count,
+        after_count=after_count,
+        delta=delta,
+        status=status,
+    )
+
+
+def _build_quality_comparison(
+    original_values: list[list[Any]],
+    cleaned_values: list[list[Any]],
+    *,
+    sheet_name: str | None,
+    source_address: str | None,
+    has_header: bool,
+) -> QualityComparison | None:
+    """Compare original vs. final cleaned quality scores using profile_dataset().
+
+    Uses formulas=None for both profiles so scoring semantics match identically
+    (exported cleaned output stores calculated values, not live formulas, and
+    row counts may shift after duplicate removal). Original pipeline formula
+    metadata and warnings are preserved separately on PipelinePreviewResponse.
+
+    Returns None when either dataset has no data rows to profile.
+    """
+    min_rows = 2 if has_header else 1
+    if len(original_values) < min_rows or len(cleaned_values) < min_rows:
+        return None
+    if len(original_values[0]) == 0 or len(cleaned_values[0]) == 0:
+        return None
+
+    before_report = profile_dataset(
+        AnalyzeRequest(
+            sheet_name=sheet_name,
+            source_address=source_address,
+            values=copy.deepcopy(original_values),
+            formulas=None,
+            has_header=has_header,
+            max_findings=1,
+        )
+    )
+    after_report = profile_dataset(
+        AnalyzeRequest(
+            sheet_name=sheet_name,
+            source_address=source_address,
+            values=copy.deepcopy(cleaned_values),
+            formulas=None,
+            has_header=has_header,
+            max_findings=1,
+        )
+    )
+
+    score_delta = round(after_report.score - before_report.score, 1)
+    status = (
+        "improved"
+        if score_delta > 0
+        else "decreased"
+        if score_delta < 0
+        else "unchanged"
+    )
+
+    bs = before_report.summary
+    as_ = after_report.summary
+    category_deltas = [
+        _category_delta("duplicate_rows", "Duplicate rows", bs.duplicate_rows, as_.duplicate_rows),
+        _category_delta("missing_cells", "Missing cells", bs.missing_cells, as_.missing_cells),
+        _category_delta("invalid_emails", "Invalid emails", bs.invalid_emails, as_.invalid_emails),
+        _category_delta("whitespace_issues", "Whitespace issues", bs.whitespace_issues, as_.whitespace_issues),
+        _category_delta("inconsistent_casing", "Inconsistent casing", bs.inconsistent_casing, as_.inconsistent_casing),
+        _category_delta(
+            "empty_rows_and_columns",
+            "Empty rows & columns",
+            bs.empty_rows + bs.empty_columns,
+            as_.empty_rows + as_.empty_columns,
+        ),
+        _category_delta("data_type_warnings", "Data type warnings", bs.data_type_warnings, as_.data_type_warnings),
+    ]
+
+    return QualityComparison(
+        before_score=before_report.score,
+        after_score=after_report.score,
+        score_delta=score_delta,
+        before_grade=before_report.grade,
+        after_grade=after_report.grade,
+        status=status,
+        category_deltas=category_deltas,
+    )
 
 
 def preview_pipeline(request: PipelinePreviewRequest) -> PipelinePreviewResponse:
@@ -142,6 +247,14 @@ def preview_pipeline(request: PipelinePreviewRequest) -> PipelinePreviewResponse
     total_changes_count = len(changes)
     changes_truncated = total_changes_count > request.max_diffs
 
+    quality_comparison = _build_quality_comparison(
+        original,
+        current_values,
+        sheet_name=request.sheet_name,
+        source_address=request.source_address,
+        has_header=has_header,
+    )
+
     return PipelinePreviewResponse(
         summary=summary,
         has_header=has_header,
@@ -159,4 +272,5 @@ def preview_pipeline(request: PipelinePreviewRequest) -> PipelinePreviewResponse
         changes=changes[: request.max_diffs],
         changes_truncated=changes_truncated,
         total_changes_count=total_changes_count,
+        quality_comparison=quality_comparison,
     )

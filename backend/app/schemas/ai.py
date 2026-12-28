@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.cleaning import CellChange, ManualCleanOperationType
 from app.schemas.limits import validate_tabular_values
+from app.schemas.quality import QualityComparison
 
 AIPlanStatus = Literal["ready", "clarification_needed", "unsupported"]
 
@@ -163,3 +164,4 @@ class PipelinePreviewResponse(BaseModel):
     changes: list[CellChange]
     changes_truncated: bool = False
     total_changes_count: int = 0
+    quality_comparison: QualityComparison | None = None

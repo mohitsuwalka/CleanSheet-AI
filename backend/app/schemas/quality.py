@@ -118,3 +118,26 @@ class QualityReport(BaseModel):
     findings: list[QualityFinding]
     findings_truncated: bool = False
     total_findings_count: int = 0
+
+
+class QualityCategoryDelta(BaseModel):
+    """Before-and-after comparison for one data quality issue category."""
+
+    category: str
+    label: str
+    before_count: int
+    after_count: int
+    delta: int
+    status: Literal["improved", "unchanged", "worse"]
+
+
+class QualityComparison(BaseModel):
+    """Before-and-after deterministic data quality score comparison."""
+
+    before_score: float = Field(ge=0, le=100)
+    after_score: float = Field(ge=0, le=100)
+    score_delta: float
+    before_grade: Literal["Excellent", "Good", "Fair", "Needs Attention"]
+    after_grade: Literal["Excellent", "Good", "Fair", "Needs Attention"]
+    status: Literal["improved", "unchanged", "decreased"]
+    category_deltas: list[QualityCategoryDelta]

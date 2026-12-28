@@ -306,6 +306,143 @@ class TestAIPlannerAndPipeline(unittest.TestCase):
         self.assertEqual(data["cleaned_values"][2], ["Bob", "Delhi", "bob@example.com"])
         self.assertEqual(data["cleaned_values"][3], ["Carol", "Jaipur", "carol@example.com"])
         self.assertTrue(any("formula" in w.lower() for w in data["warnings"]))
+        self.assertIsNotNone(data["quality_comparison"])
+        qc = data["quality_comparison"]
+        self.assertEqual(qc["status"], "improved")
+        self.assertGreater(qc["after_score"], qc["before_score"])
+        self.assertEqual(qc["score_delta"], round(qc["after_score"] - qc["before_score"], 1))
+
+    def test_quality_comparison_zero_change_pipeline(self) -> None:
+        payload = {
+            "source_address": "Sheet1!A1:C3",
+            "values": [
+                ["Name", "City", "Email"],
+                ["Alice", "Jaipur", "alice@example.com"],
+                ["Bob", "Delhi", "bob@example.com"],
+            ],
+            "steps": [
+                {
+                    "step_id": "step-1",
+                    "operation": "find_replace",
+                    "column_indices": None,
+                    "params": {"search_value": "NOT_PRESENT", "replacement_value": "X", "match_mode": "exact"},
+                }
+            ],
+        }
+        res = self.client.post("/api/v1/clean/pipeline/preview", json=payload)
+        self.assertEqual(res.status_code, 200)
+        qc = res.json()["quality_comparison"]
+        self.assertEqual(qc["before_score"], 100.0)
+        self.assertEqual(qc["after_score"], 100.0)
+        self.assertEqual(qc["score_delta"], 0.0)
+        self.assertEqual(qc["status"], "unchanged")
+        self.assertEqual(len(qc["category_deltas"]), 7)
+        self.assertTrue(all(item["status"] == "unchanged" and item["delta"] == 0 for item in qc["category_deltas"]))
+
+    def test_quality_comparison_decreased_score_and_category_deltas(self) -> None:
+        payload = {
+            "source_address": "Sheet1!A1:B3",
+            "values": [
+                ["Name", "Email"],
+                ["Alice", "alice@example.com"],
+                ["Bob", "bob@example.com"],
+            ],
+            "steps": [
+                {
+                    "step_id": "step-1",
+                    "operation": "find_replace",
+                    "column_indices": [1],
+                    "params": {"search_value": "alice@example.com", "replacement_value": "not-an-email", "match_mode": "exact"},
+                }
+            ],
+        }
+        res = self.client.post("/api/v1/clean/pipeline/preview", json=payload)
+        self.assertEqual(res.status_code, 200)
+        qc = res.json()["quality_comparison"]
+        self.assertEqual(qc["status"], "decreased")
+        self.assertLess(qc["score_delta"], 0)
+        by_cat = {item["category"]: item for item in qc["category_deltas"]}
+        self.assertEqual(by_cat["invalid_emails"]["before_count"], 0)
+        self.assertEqual(by_cat["invalid_emails"]["after_count"], 1)
+        self.assertEqual(by_cat["invalid_emails"]["delta"], 1)
+        self.assertEqual(by_cat["invalid_emails"]["status"], "worse")
+
+    def test_quality_comparison_duplicate_removal_and_multi_step_baseline(self) -> None:
+        payload = {
+            "source_address": "Sheet1!A1:C5",
+            "values": [
+                ["Name", "City", "Email"],
+                ["  Alice  ", "jaipur", "alice@example.com"],
+                ["  Alice  ", "jaipur", "alice@example.com"],
+                ["Bob", "JAIPUR", "bob@example.com"],
+                ["Carol", "Jaipur", "carol@example.com"],
+            ],
+            "steps": [
+                {"step_id": "s1", "operation": "trim_whitespace", "column_indices": None, "params": {}},
+                {"step_id": "s2", "operation": "remove_duplicates", "column_indices": None, "params": {}},
+                {"step_id": "s3", "operation": "change_case", "column_indices": [1], "params": {"case_mode": "title"}},
+            ],
+        }
+        res = self.client.post("/api/v1/clean/pipeline/preview", json=payload)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["removed_row_count"], 1)
+        qc = data["quality_comparison"]
+        by_cat = {item["category"]: item for item in qc["category_deltas"]}
+        self.assertEqual(by_cat["duplicate_rows"]["before_count"], 1)
+        self.assertEqual(by_cat["duplicate_rows"]["after_count"], 0)
+        self.assertEqual(by_cat["duplicate_rows"]["delta"], -1)
+        self.assertEqual(by_cat["duplicate_rows"]["status"], "improved")
+        self.assertEqual(by_cat["whitespace_issues"]["after_count"], 0)
+        self.assertEqual(by_cat["inconsistent_casing"]["after_count"], 0)
+        self.assertEqual(qc["after_score"], 100.0)
+        self.assertEqual(qc["status"], "improved")
+
+    def test_quality_comparison_header_only_cleaned_returns_none(self) -> None:
+        from app.services.cleaning_engine.pipeline import _build_quality_comparison
+
+        result = _build_quality_comparison(
+            original_values=[["Name", "Email"], ["Alice", "alice@example.com"]],
+            cleaned_values=[["Name", "Email"]],
+            sheet_name="Sheet1",
+            source_address="A1:B2",
+            has_header=True,
+        )
+        self.assertIsNone(result)
+
+    def test_quality_comparison_matches_full_analyze_score(self) -> None:
+        values = [
+            ["Name", "City", "Email"],
+            ["  Alice  ", "jaipur", "bad-email"],
+            ["Bob", "JAIPUR", ""],
+            ["Carol", "Jaipur", "carol@example.com"],
+        ]
+        analyze_res = self.client.post(
+            "/api/v1/analyze",
+            json={"values": values, "has_header": True, "max_findings": 250},
+        )
+        self.assertEqual(analyze_res.status_code, 200)
+        full_report = analyze_res.json()
+
+        pipe_res = self.client.post(
+            "/api/v1/clean/pipeline/preview",
+            json={
+                "values": values,
+                "has_header": True,
+                "steps": [
+                    {"step_id": "s1", "operation": "trim_whitespace", "column_indices": None, "params": {}}
+                ],
+            },
+        )
+        self.assertEqual(pipe_res.status_code, 200)
+        qc = pipe_res.json()["quality_comparison"]
+        self.assertEqual(qc["before_score"], full_report["score"])
+        self.assertEqual(qc["before_grade"], full_report["grade"])
+        by_cat = {item["category"]: item for item in qc["category_deltas"]}
+        self.assertEqual(by_cat["whitespace_issues"]["before_count"], full_report["summary"]["whitespace_issues"])
+        self.assertEqual(by_cat["missing_cells"]["before_count"], full_report["summary"]["missing_cells"])
+        self.assertEqual(by_cat["invalid_emails"]["before_count"], full_report["summary"]["invalid_emails"])
+        self.assertEqual(by_cat["data_type_warnings"]["before_count"], full_report["summary"]["data_type_warnings"])
 
 
 if __name__ == "__main__":

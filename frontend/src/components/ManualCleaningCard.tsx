@@ -3,6 +3,8 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FilePlus2,
   Info,
@@ -210,6 +212,7 @@ export function ManualCleaningCard({
   // Preview & approval state
   const [preview, setPreview] = useState<PipelinePreviewResponse | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>('changes');
+  const [showQualityBreakdown, setShowQualityBreakdown] = useState<boolean>(false);
   const [approved, setApproved] = useState<boolean>(false);
   const [formulaAcknowledged, setFormulaAcknowledged] = useState<boolean>(false);
 
@@ -253,6 +256,7 @@ export function ManualCleaningCard({
     });
     setSelectedCols([]);
     setPreview(null);
+    setShowQualityBreakdown(false);
     setApproved(false);
     setFormulaAcknowledged(false);
     setIsPreviewing(false);
@@ -947,6 +951,146 @@ export function ManualCleaningCard({
                 <p className="text-xs font-semibold text-navy">Preview Summary</p>
                 <p className="mt-0.5 text-[11px] text-navy-muted">{preview.summary}</p>
               </div>
+
+              {/* Before & After Data Quality Score */}
+              {preview.quality_comparison ? (
+                <div
+                  aria-label="Before and after data quality score"
+                  className="space-y-2 rounded-md border border-surface-border bg-surface-muted p-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <p className="text-[11px] font-semibold text-navy">Data Quality Score</p>
+                    <span
+                      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        preview.quality_comparison.status === 'improved'
+                          ? 'border-brand-border bg-brand-soft text-brand'
+                          : preview.quality_comparison.status === 'decreased'
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-surface-border bg-surface text-navy-muted'
+                      }`}
+                    >
+                      {preview.quality_comparison.status === 'improved'
+                        ? `+${preview.quality_comparison.score_delta.toFixed(1)} pts improved`
+                        : preview.quality_comparison.status === 'decreased'
+                          ? `${preview.quality_comparison.score_delta.toFixed(1)} pts decreased`
+                          : 'No score change'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <div className="rounded border border-surface-border bg-surface p-2">
+                      <p className="text-[10px] text-navy-subtle">Before</p>
+                      <p className="font-semibold text-navy">
+                        {preview.quality_comparison.before_score.toFixed(1)}
+                        <span className="font-normal text-navy-subtle"> / 100</span>
+                      </p>
+                      <p className="text-[10px] text-navy-muted">
+                        {preview.quality_comparison.before_grade}
+                      </p>
+                    </div>
+                    <div className="rounded border border-surface-border bg-surface p-2">
+                      <p className="text-[10px] text-navy-subtle">After</p>
+                      <p className="font-semibold text-navy">
+                        {preview.quality_comparison.after_score.toFixed(1)}
+                        <span className="font-normal text-navy-subtle"> / 100</span>
+                      </p>
+                      <p className="text-[10px] text-navy-muted">
+                        {preview.quality_comparison.after_grade}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] leading-snug text-navy-subtle">
+                    Recalculated with the same profiler on the original and cleaned datasets.
+                    Scores may shift slightly because penalties are rate-based.
+                  </p>
+
+                  <button
+                    type="button"
+                    aria-expanded={showQualityBreakdown}
+                    onClick={() => setShowQualityBreakdown((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
+                  >
+                    {showQualityBreakdown ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {showQualityBreakdown ? 'Hide issue breakdown' : 'View issue breakdown'}
+                  </button>
+
+                  {showQualityBreakdown && (
+                    <div className="overflow-x-auto rounded border border-surface-border bg-surface">
+                      <table className="min-w-full border-collapse text-left text-[10px]">
+                        <thead className="bg-surface-subtle text-navy-subtle">
+                          <tr>
+                            <th className="border-b border-surface-border px-2 py-1 font-medium">
+                              Category
+                            </th>
+                            <th className="border-b border-surface-border px-1.5 py-1 text-right font-medium">
+                              Before
+                            </th>
+                            <th className="border-b border-surface-border px-1.5 py-1 text-right font-medium">
+                              After
+                            </th>
+                            <th className="border-b border-surface-border px-1.5 py-1 text-right font-medium">
+                              Diff
+                            </th>
+                            <th className="border-b border-surface-border px-2 py-1 text-right font-medium">
+                              Status
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-surface-border">
+                          {preview.quality_comparison.category_deltas.map((item) => (
+                            <tr key={item.category}>
+                              <td className="px-2 py-1 text-navy">{item.label}</td>
+                              <td className="px-1.5 py-1 text-right font-mono text-navy-muted">
+                                {item.before_count}
+                              </td>
+                              <td className="px-1.5 py-1 text-right font-mono text-navy">
+                                {item.after_count}
+                              </td>
+                              <td
+                                className={`px-1.5 py-1 text-right font-mono font-medium ${
+                                  item.status === 'improved'
+                                    ? 'text-brand'
+                                    : item.status === 'worse'
+                                      ? 'text-amber-800'
+                                      : 'text-navy-subtle'
+                                }`}
+                              >
+                                {item.delta > 0 ? `+${item.delta}` : item.delta}
+                              </td>
+                              <td
+                                className={`whitespace-nowrap px-2 py-1 text-right font-medium capitalize ${
+                                  item.status === 'improved'
+                                    ? 'text-brand'
+                                    : item.status === 'worse'
+                                      ? 'text-amber-800'
+                                      : 'text-navy-subtle'
+                                }`}
+                              >
+                                {item.status}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                preview.quality_comparison === null && (
+                  <div className="flex items-start gap-2 rounded-md border border-surface-border bg-surface-muted p-2 text-[11px] text-navy-muted">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy-subtle" aria-hidden="true" />
+                    <p>
+                      Quality score comparison is unavailable because the cleaned dataset has no
+                      data rows.
+                    </p>
+                  </div>
+                )
+              )}
 
               <dl className="grid grid-cols-3 gap-1.5 text-[11px]">
                 <div className="rounded-md border border-surface-border bg-surface-muted p-2">
