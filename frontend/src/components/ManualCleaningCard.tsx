@@ -4,21 +4,26 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
-  Eye,
   FilePlus2,
   Info,
   Loader2,
+  Plus,
+  Redo2,
+  Trash2,
+  Undo2,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   exportCleanedWorkbook,
-  previewCleaning,
+  previewCleaningPipeline,
   triggerBlobDownload,
 } from '../services/apiClient';
 import { createCleanedWorksheet, ExcelReadError } from '../services/excelService';
 import type {
-  CleanPreviewResponse,
   ManualCleanOperationType,
+  PipelinePreviewResponse,
+  PipelineStepInput,
 } from '../types/api';
 import type {
   CreatedWorksheetResult,
@@ -40,6 +45,21 @@ type MatchMode = 'exact' | 'contains';
 
 const MAX_TABLE_ROWS = 60;
 const MAX_TABLE_COLS = 15;
+const MAX_QUEUED_STEPS = 20;
+
+interface QueuedStep {
+  id: string;
+  label: string;
+  detail: string;
+  input: PipelineStepInput;
+}
+
+interface QueueHistoryState {
+  ownerRange: ExcelRangeData | null;
+  ownerDatasetKey?: number;
+  history: QueuedStep[][];
+  index: number;
+}
 
 const OPERATIONS: { id: ManualCleanOperationType; label: string; hint: string }[] = [
   {
@@ -157,7 +177,7 @@ export function ManualCleaningCard({
   const [operation, setOperation] = useState<ManualCleanOperationType>('trim_whitespace');
   const [selectedCols, setSelectedCols] = useState<number[]>([]);
 
-  // Operation-specific options
+  // Draft operation configuration (never mutates already queued steps)
   const [searchValue, setSearchValue] = useState<string>('');
   const [replacementValue, setReplacementValue] = useState<string>('');
   const [matchMode, setMatchMode] = useState<MatchMode>('exact');
@@ -165,8 +185,30 @@ export function ManualCleaningCard({
   const [caseMode, setCaseMode] = useState<CaseMode>('title');
   const [fillValue, setFillValue] = useState<string>('');
 
+  // Immutable Applied Steps history bound directly to its owning dataset identity.
+  // If rangeData or datasetKey changes, derived activeSteps immediately becomes []
+  // during render — preventing any cross-dataset pipeline POST before useEffect runs.
+  const [historyState, setHistoryState] = useState<QueueHistoryState>({
+    ownerRange: rangeData,
+    ownerDatasetKey: datasetKey,
+    history: [[]],
+    index: 0,
+  });
+  const nextStepIdRef = useRef<number>(1);
+
+  const historyMatchesDataset =
+    historyState.ownerRange === rangeData &&
+    historyState.ownerDatasetKey === datasetKey;
+  const activeHistory = historyMatchesDataset ? historyState.history : [[]];
+  const activeHistoryIndex = historyMatchesDataset ? historyState.index : 0;
+  const activeSteps = activeHistory[activeHistoryIndex] ?? [];
+  const activeStepsKey = activeSteps.map((step) => step.id).join('|');
+  const canUndo = activeHistoryIndex > 0;
+  const canRedo = activeHistoryIndex < activeHistory.length - 1;
+  const isQueueFull = activeSteps.length >= MAX_QUEUED_STEPS;
+
   // Preview & approval state
-  const [preview, setPreview] = useState<CleanPreviewResponse | null>(null);
+  const [preview, setPreview] = useState<PipelinePreviewResponse | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>('changes');
   const [approved, setApproved] = useState<boolean>(false);
   const [formulaAcknowledged, setFormulaAcknowledged] = useState<boolean>(false);
@@ -178,13 +220,13 @@ export function ManualCleaningCard({
   const [createdResult, setCreatedResult] = useState<CreatedWorksheetResult | null>(null);
   const [downloadedFilename, setDownloadedFilename] = useState<string | null>(null);
 
-  // Synchronous dataset/operation refs + request tracking to eliminate async race windows.
+  // Synchronous dataset/queue refs + request tracking to eliminate async race windows.
   const latestContextRef = useRef<{
     rangeData: ExcelRangeData | null;
     datasetKey?: number;
-    operation: ManualCleanOperationType;
-  }>({ rangeData, datasetKey, operation });
-  latestContextRef.current = { rangeData, datasetKey, operation };
+    stepsKey: string;
+  }>({ rangeData, datasetKey, stepsKey: activeStepsKey });
+  latestContextRef.current = { rangeData, datasetKey, stepsKey: activeStepsKey };
 
   const previewRequestIdRef = useRef<number>(0);
   const previewAbortRef = useRef<AbortController | null>(null);
@@ -199,9 +241,17 @@ export function ManualCleaningCard({
     }
   };
 
-  // Reset preview & approval and invalidate in-flight requests whenever dataset identity or operation changes.
+  // Reset queue history, column selection, preview, approval, and in-flight requests
+  // whenever the underlying dataset or worksheet changes.
   useEffect(() => {
     cancelPendingRequests();
+    setHistoryState({
+      ownerRange: rangeData,
+      ownerDatasetKey: datasetKey,
+      history: [[]],
+      index: 0,
+    });
+    setSelectedCols([]);
     setPreview(null);
     setApproved(false);
     setFormulaAcknowledged(false);
@@ -210,19 +260,101 @@ export function ManualCleaningCard({
     setError(null);
     setCreatedResult(null);
     setDownloadedFilename(null);
-  }, [rangeData, datasetKey, operation]);
-
-  // Reset column selection whenever the underlying dataset changes
-  useEffect(() => {
-    setSelectedCols([]);
   }, [rangeData, datasetKey]);
 
-  // Cancel any in-flight preview request on unmount
+  // Cancel any in-flight preview request on unmount.
   useEffect(() => {
     return () => {
       cancelPendingRequests();
     };
   }, []);
+
+  // Recompute the combined pipeline preview from ORIGINAL rangeData.values
+  // whenever the active Applied Steps queue changes.
+  useEffect(() => {
+    cancelPendingRequests();
+    setApproved(false);
+    setFormulaAcknowledged(false);
+    setCreatedResult(null);
+    setDownloadedFilename(null);
+    setError(null);
+
+    // Ownership guard prevents any pipeline request from being created with
+    // stale steps belonging to a previous dataset or worksheet.
+    if (
+      !historyMatchesDataset ||
+      !rangeData ||
+      rangeData.isEmpty ||
+      activeSteps.length === 0
+    ) {
+      setPreview(null);
+      setIsPreviewing(false);
+      return;
+    }
+
+    const requestId = previewRequestIdRef.current;
+    const requestRange = rangeData;
+    const requestDatasetKey = datasetKey;
+    const requestStepsKey = activeStepsKey;
+    const requestSteps = activeSteps.map((step) => step.input);
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+
+    const isCurrentPreview = () =>
+      previewRequestIdRef.current === requestId &&
+      latestContextRef.current.rangeData === requestRange &&
+      latestContextRef.current.datasetKey === requestDatasetKey &&
+      latestContextRef.current.stepsKey === requestStepsKey;
+
+    setIsPreviewing(true);
+
+    void (async () => {
+      try {
+        const result = await previewCleaningPipeline(
+          {
+            sheet_name: requestRange.sheetName,
+            source_address: requestRange.address,
+            values: requestRange.values,
+            formulas: requestRange.formulas,
+            steps: requestSteps,
+          },
+          { signal: controller.signal }
+        );
+        if (!isCurrentPreview()) {
+          return;
+        }
+        setPreview(result);
+        setPreviewTab(
+          result.changes.length > 0
+            ? 'changes'
+            : result.removed_row_count > 0
+              ? 'after'
+              : 'changes'
+        );
+      } catch (err) {
+        if (
+          !isCurrentPreview() ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
+        setPreview(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to generate combined cleaning preview.'
+        );
+      } finally {
+        if (isCurrentPreview()) {
+          previewAbortRef.current = null;
+          setIsPreviewing(false);
+        }
+      }
+    })();
+    // activeStepsKey uniquely identifies the exact immutable step sequence;
+    // historyMatchesDataset guards against cross-dataset requests during switches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStepsKey, historyMatchesDataset, rangeData, datasetKey]);
 
   const totalCols = rangeData?.columnCount ?? 0;
   const colLabels = Array.from({ length: totalCols }, (_, idx) => {
@@ -240,91 +372,133 @@ export function ManualCleaningCard({
     setSelectedCols((prev) =>
       prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx].sort((a, b) => a - b)
     );
-    setPreview(null);
-    setApproved(false);
   };
 
-  const handlePreview = async () => {
-    if (!rangeData || rangeData.isEmpty) {
+  const pushHistorySnapshot = (nextSteps: QueuedStep[]) => {
+    const truncated = activeHistory.slice(0, activeHistoryIndex + 1);
+    const updated = [...truncated, nextSteps];
+    setHistoryState({
+      ownerRange: rangeData,
+      ownerDatasetKey: datasetKey,
+      history: updated,
+      index: updated.length - 1,
+    });
+  };
+
+  const buildDraftDetail = (): string => {
+    const scope =
+      !supportsColumnSelection
+        ? 'All columns'
+        : selectedCols.length === 0
+          ? 'All columns'
+          : selectedCols.map((idx) => colLabels[idx] ?? `Col ${idx + 1}`).join(', ');
+
+    if (operation === 'find_replace') {
+      const replacementLabel = replacementValue === '' ? '(remove)' : `"${replacementValue}"`;
+      const modeLabel = matchMode === 'exact' ? 'exact' : 'contains';
+      return `"${searchValue}" → ${replacementLabel} · ${modeLabel}${caseSensitive ? ', case-sensitive' : ''} · ${scope}`;
+    }
+    if (operation === 'change_case') {
+      const caseLabel =
+        caseMode === 'upper' ? 'UPPERCASE' : caseMode === 'lower' ? 'lowercase' : 'Title Case';
+      return `${caseLabel} · ${scope}`;
+    }
+    if (operation === 'fill_missing') {
+      return `Fill with "${fillValue}" · ${scope}`;
+    }
+    return scope;
+  };
+
+  const canAddStep = Boolean(
+    rangeData &&
+      !rangeData.isEmpty &&
+      !isQueueFull &&
+      (operation !== 'find_replace' || searchValue !== '') &&
+      (operation !== 'fill_missing' || fillValue.trim() !== '')
+  );
+
+  const handleAddStep = () => {
+    if (!canAddStep) {
       return;
     }
 
-    previewRequestIdRef.current += 1;
-    if (previewAbortRef.current) {
-      previewAbortRef.current.abort();
-      previewAbortRef.current = null;
-    }
-    const requestId = previewRequestIdRef.current;
-    const requestRange = rangeData;
-    const requestDatasetKey = datasetKey;
-    const requestOperation = operation;
-    const controller = new AbortController();
-    previewAbortRef.current = controller;
-
-    const isCurrentPreview = () =>
-      previewRequestIdRef.current === requestId &&
-      latestContextRef.current.rangeData === requestRange &&
-      latestContextRef.current.datasetKey === requestDatasetKey &&
-      latestContextRef.current.operation === requestOperation;
-
-    setIsPreviewing(true);
-    setError(null);
-    setCreatedResult(null);
-    setApproved(false);
-    setFormulaAcknowledged(false);
-
     const params: Record<string, string | number | boolean | null> = {};
-    if (requestOperation === 'find_replace') {
+    if (operation === 'find_replace') {
       params.search_value = searchValue;
       params.replacement_value = replacementValue;
       params.match_mode = matchMode;
       params.case_sensitive = caseSensitive;
-    } else if (requestOperation === 'change_case') {
+    } else if (operation === 'change_case') {
       params.case_mode = caseMode;
-    } else if (requestOperation === 'fill_missing') {
+    } else if (operation === 'fill_missing') {
       params.fill_value = fillValue;
     }
 
-    try {
-      const result = await previewCleaning(
-        {
-          sheet_name: requestRange.sheetName,
-          source_address: requestRange.address,
-          values: requestRange.values,
-          formulas: requestRange.formulas,
-          operation: requestOperation,
-          column_indices:
-            supportsColumnSelection && selectedCols.length > 0 ? selectedCols : null,
-          params,
-        },
-        { signal: controller.signal }
-      );
-      if (!isCurrentPreview()) {
-        return;
-      }
-      setPreview(result);
-      setPreviewTab(
-        result.changes.length > 0 ? 'changes' : result.removed_row_count > 0 ? 'after' : 'changes'
-      );
-    } catch (err) {
-      if (!isCurrentPreview() || (err instanceof DOMException && err.name === 'AbortError')) {
-        return;
-      }
-      setPreview(null);
-      setError(err instanceof Error ? err.message : 'Unable to generate cleaning preview.');
-    } finally {
-      if (isCurrentPreview()) {
-        previewAbortRef.current = null;
-        setIsPreviewing(false);
-      }
+    const id = `manual-step-${nextStepIdRef.current}`;
+    nextStepIdRef.current += 1;
+
+    const newStep: QueuedStep = {
+      id,
+      label: activeOpMeta.label,
+      detail: buildDraftDetail(),
+      input: {
+        step_id: id,
+        operation,
+        column_indices:
+          supportsColumnSelection && selectedCols.length > 0 ? [...selectedCols] : null,
+        params,
+      },
+    };
+
+    pushHistorySnapshot([...activeSteps, newStep]);
+  };
+
+  const handleRemoveStep = (stepId: string) => {
+    const nextSteps = activeSteps.filter((step) => step.id !== stepId);
+    if (nextSteps.length === activeSteps.length) {
+      return;
     }
+    pushHistorySnapshot(nextSteps);
+  };
+
+  const handleUndo = () => {
+    if (!canUndo) {
+      return;
+    }
+    setHistoryState((prev) => {
+      if (prev.ownerRange !== rangeData || prev.ownerDatasetKey !== datasetKey) {
+        return prev;
+      }
+      return { ...prev, index: Math.max(0, prev.index - 1) };
+    });
+  };
+
+  const handleRedo = () => {
+    if (!canRedo) {
+      return;
+    }
+    setHistoryState((prev) => {
+      if (prev.ownerRange !== rangeData || prev.ownerDatasetKey !== datasetKey) {
+        return prev;
+      }
+      return { ...prev, index: Math.min(prev.history.length - 1, prev.index + 1) };
+    });
+  };
+
+  const handleClearAll = () => {
+    if (activeSteps.length === 0) {
+      return;
+    }
+    pushHistorySnapshot([]);
   };
 
   const canCreateWorksheet = Boolean(
     (isExcel || canExportFile) &&
       preview &&
+      activeSteps.length > 0 &&
       approved &&
       (!preview.contains_formulas || formulaAcknowledged) &&
+      !isPreviewing &&
       !isApplying &&
       (preview.changed_cell_count > 0 || preview.removed_row_count > 0)
   );
@@ -338,12 +512,12 @@ export function ManualCleaningCard({
     const requestId = applyRequestIdRef.current;
     const requestRange = rangeData;
     const requestDatasetKey = datasetKey;
-    const requestOperation = operation;
+    const requestStepsKey = activeStepsKey;
     const isCurrentApply = () =>
       applyRequestIdRef.current === requestId &&
       latestContextRef.current.rangeData === requestRange &&
       latestContextRef.current.datasetKey === requestDatasetKey &&
-      latestContextRef.current.operation === requestOperation;
+      latestContextRef.current.stepsKey === requestStepsKey;
 
     setIsApplying(true);
     setError(null);
@@ -389,12 +563,8 @@ export function ManualCleaningCard({
     }
   };
 
-  const canPreview = Boolean(
-    rangeData &&
-      !rangeData.isEmpty &&
-      !isPreviewing &&
-      (operation !== 'find_replace' || searchValue !== '') &&
-      (operation !== 'fill_missing' || fillValue.trim() !== '')
+  const stepSummaryMap = new Map(
+    (preview?.step_summaries ?? []).map((item) => [item.step_id, item])
   );
 
   return (
@@ -464,11 +634,7 @@ export function ManualCleaningCard({
                   id="find-value"
                   type="text"
                   value={searchValue}
-                  onChange={(e) => {
-                    setSearchValue(e.target.value);
-                    setPreview(null);
-                    setApproved(false);
-                  }}
+                  onChange={(e) => setSearchValue(e.target.value)}
                   placeholder="Enter text to find..."
                   className="mt-1 w-full rounded-md border border-surface-border bg-surface px-2 py-1.5 text-xs text-navy focus:border-brand focus:outline-none"
                 />
@@ -481,11 +647,7 @@ export function ManualCleaningCard({
                   id="replace-value"
                   type="text"
                   value={replacementValue}
-                  onChange={(e) => {
-                    setReplacementValue(e.target.value);
-                    setPreview(null);
-                    setApproved(false);
-                  }}
+                  onChange={(e) => setReplacementValue(e.target.value)}
                   placeholder="Replacement text (leave blank to remove)"
                   className="mt-1 w-full rounded-md border border-surface-border bg-surface px-2 py-1.5 text-xs text-navy focus:border-brand focus:outline-none"
                 />
@@ -497,11 +659,7 @@ export function ManualCleaningCard({
                       type="radio"
                       name="matchMode"
                       checked={matchMode === 'exact'}
-                      onChange={() => {
-                        setMatchMode('exact');
-                        setPreview(null);
-                        setApproved(false);
-                      }}
+                      onChange={() => setMatchMode('exact')}
                     />
                     Exact match
                   </label>
@@ -510,11 +668,7 @@ export function ManualCleaningCard({
                       type="radio"
                       name="matchMode"
                       checked={matchMode === 'contains'}
-                      onChange={() => {
-                        setMatchMode('contains');
-                        setPreview(null);
-                        setApproved(false);
-                      }}
+                      onChange={() => setMatchMode('contains')}
                     />
                     Contains
                   </label>
@@ -523,11 +677,7 @@ export function ManualCleaningCard({
                   <input
                     type="checkbox"
                     checked={caseSensitive}
-                    onChange={(e) => {
-                      setCaseSensitive(e.target.checked);
-                      setPreview(null);
-                      setApproved(false);
-                    }}
+                    onChange={(e) => setCaseSensitive(e.target.checked)}
                   />
                   Match case
                 </label>
@@ -549,11 +699,7 @@ export function ManualCleaningCard({
                   <button
                     key={id}
                     type="button"
-                    onClick={() => {
-                      setCaseMode(id);
-                      setPreview(null);
-                      setApproved(false);
-                    }}
+                    onClick={() => setCaseMode(id)}
                     className={`flex-1 rounded-md border px-2 py-1.5 text-[11px] font-medium transition-colors ${
                       caseMode === id
                         ? 'border-brand bg-brand-soft text-brand'
@@ -576,11 +722,7 @@ export function ManualCleaningCard({
                 id="fill-value"
                 type="text"
                 value={fillValue}
-                onChange={(e) => {
-                  setFillValue(e.target.value);
-                  setPreview(null);
-                  setApproved(false);
-                }}
+                onChange={(e) => setFillValue(e.target.value)}
                 placeholder="e.g., N/A, Unknown, 0"
                 className="mt-1 w-full rounded-md border border-surface-border bg-surface px-2 py-1.5 text-xs text-navy focus:border-brand focus:outline-none"
               />
@@ -600,11 +742,7 @@ export function ManualCleaningCard({
                 {selectedCols.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedCols([]);
-                      setPreview(null);
-                      setApproved(false);
-                    }}
+                    onClick={() => setSelectedCols([])}
                     className="text-[10px] font-medium text-brand hover:underline"
                   >
                     Use all
@@ -634,25 +772,129 @@ export function ManualCleaningCard({
             </div>
           )}
 
-          {/* Preview button */}
-          <button
-            type="button"
-            onClick={() => void handlePreview()}
-            disabled={!canPreview}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-navy-soft bg-surface px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-navy-subtle"
-          >
-            {isPreviewing ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Generating Preview...
-              </>
-            ) : (
-              <>
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                Preview Changes
-              </>
+          {/* Add Step button */}
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={handleAddStep}
+              disabled={!canAddStep}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-navy-soft bg-surface px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-surface-subtle disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-surface-subtle disabled:text-navy-subtle"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add Step to Queue
+            </button>
+            {isQueueFull && (
+              <p className="text-center text-[10px] text-amber-800">
+                Maximum of {MAX_QUEUED_STEPS} queued steps reached. Remove a step to add another.
+              </p>
             )}
-          </button>
+          </div>
+
+          {/* Applied Cleaning Steps Queue */}
+          <div className="space-y-2 rounded-md border border-surface-border bg-surface-muted p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <p className="text-[11px] font-semibold text-navy">Applied Steps</p>
+                <span className="rounded border border-surface-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-navy-subtle">
+                  {activeSteps.length}/{MAX_QUEUED_STEPS}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={!canUndo}
+                  aria-label="Undo last step change"
+                  title="Undo"
+                  className="inline-flex items-center gap-1 rounded border border-surface-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-navy-muted hover:text-navy disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Undo2 className="h-3 w-3" aria-hidden="true" />
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedo}
+                  disabled={!canRedo}
+                  aria-label="Redo step change"
+                  title="Redo"
+                  className="inline-flex items-center gap-1 rounded border border-surface-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-navy-muted hover:text-navy disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Redo2 className="h-3 w-3" aria-hidden="true" />
+                  Redo
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  disabled={activeSteps.length === 0}
+                  aria-label="Clear all queued steps"
+                  title="Clear All"
+                  className="inline-flex items-center gap-1 rounded border border-surface-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            {activeSteps.length === 0 ? (
+              <p className="text-[11px] text-navy-subtle">
+                No steps queued yet. Configure an operation above and click{' '}
+                <strong>Add Step to Queue</strong>.
+              </p>
+            ) : (
+              <ol className="space-y-1.5">
+                {activeSteps.map((step, idx) => {
+                  const summary = stepSummaryMap.get(step.id);
+                  return (
+                    <li
+                      key={step.id}
+                      className="flex items-start justify-between gap-2 rounded border border-surface-border bg-surface px-2 py-1.5 text-[11px]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-navy">
+                          <span className="mr-1 text-navy-subtle">{idx + 1}.</span>
+                          {step.label}
+                        </p>
+                        <p className="truncate text-[10px] text-navy-subtle" title={step.detail}>
+                          {step.detail}
+                        </p>
+                        {summary && (
+                          <p className="mt-0.5 text-[10px] text-brand">
+                            {summary.changed_cell_count} cell{' '}
+                            {summary.changed_cell_count === 1 ? 'edit' : 'edits'}
+                            {summary.removed_row_count > 0
+                              ? ` · ${summary.removed_row_count} ${
+                                  summary.removed_row_count === 1 ? 'row' : 'rows'
+                                } removed`
+                              : ''}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveStep(step.id)}
+                        aria-label={`Remove step ${idx + 1}: ${step.label}`}
+                        className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-surface-border bg-surface text-navy-muted hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {isPreviewing && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-1.5 text-[11px] text-navy-muted"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" aria-hidden="true" />
+                Recalculating combined preview...
+              </div>
+            )}
+          </div>
 
           {error && (
             <div

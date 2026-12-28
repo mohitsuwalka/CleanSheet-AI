@@ -144,11 +144,13 @@ export function generateAIPlan(
 }
 
 export function previewCleaningPipeline(
-  payload: PipelinePreviewRequest
+  payload: PipelinePreviewRequest,
+  options?: { signal?: AbortSignal }
 ): Promise<PipelinePreviewResponse> {
   return requestJson<PipelinePreviewResponse>('/api/v1/clean/pipeline/preview', {
     method: 'POST',
     body: JSON.stringify(payload),
+    signal: options?.signal,
   });
 }
 
