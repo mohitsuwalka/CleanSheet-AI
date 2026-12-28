@@ -12,7 +12,12 @@ import { QualityReportCard } from './components/QualityReportCard';
 import { SelectedRangeCard } from './components/SelectedRangeCard';
 import { getHealthStatus } from './services/apiClient';
 import { getExcelHostInfo } from './services/excelService';
-import type { AppMode, ByokCredentials, HealthResponse } from './types/api';
+import type {
+  AppMode,
+  ByokCredentials,
+  HealthResponse,
+  ParsedWorkbookResponse,
+} from './types/api';
 import type { ExcelRangeData } from './types/excel';
 
 const COLD_START_NOTICE_MS = 4000;
@@ -27,7 +32,43 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isWaking, setIsWaking] = useState<boolean>(false);
   const [rangeData, setRangeData] = useState<ExcelRangeData | null>(null);
+  const [datasetKey, setDatasetKey] = useState<number>(0);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [uploadedWorkbook, setUploadedWorkbook] = useState<ParsedWorkbookResponse | null>(null);
+  const [selectedSheetName, setSelectedSheetName] = useState<string>('');
+  const [isSampleData, setIsSampleData] = useState<boolean>(false);
+
+  const handleRangeLoaded = useCallback((data: ExcelRangeData | null) => {
+    setRangeData(data);
+    setDatasetKey((prev) => prev + 1);
+  }, []);
+
+  const handleWorkbookChanged = useCallback(
+    (
+      nextWorkbook: ParsedWorkbookResponse | null,
+      nextSheetName: string,
+      nextIsSample: boolean,
+      nextFile: File | null,
+      nextRange: ExcelRangeData | null
+    ) => {
+      setUploadedWorkbook(nextWorkbook);
+      setSelectedSheetName(nextSheetName);
+      setIsSampleData(nextIsSample);
+      setUploadedFile(nextFile);
+      setRangeData(nextRange);
+      setDatasetKey((prev) => prev + 1);
+    },
+    []
+  );
+
+  const handleSheetSelected = useCallback(
+    (nextSheetName: string, nextRange: ExcelRangeData | null) => {
+      setSelectedSheetName(nextSheetName);
+      setRangeData(nextRange);
+      setDatasetKey((prev) => prev + 1);
+    },
+    []
+  );
 
   // BYOK credentials are held strictly in React in-memory state.
   // Never persisted to localStorage, sessionStorage, cookies, IndexedDB, or backend files.
@@ -173,9 +214,13 @@ export default function App() {
 
             {mode === 'basic' && (
               <>
-                <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={setRangeData} />
-                <QualityReportCard rangeData={rangeData} />
-                <ManualCleaningCard hostInfo={hostInfo} rangeData={rangeData} />
+                <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={handleRangeLoaded} />
+                <QualityReportCard rangeData={rangeData} datasetKey={datasetKey} />
+                <ManualCleaningCard
+                  hostInfo={hostInfo}
+                  rangeData={rangeData}
+                  datasetKey={datasetKey}
+                />
               </>
             )}
 
@@ -186,7 +231,7 @@ export default function App() {
                   onConnect={setByokSession}
                   onDisconnect={() => setByokSession(null)}
                 />
-                <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={setRangeData} />
+                <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={handleRangeLoaded} />
                 <AIDataAssistantCard
                   hostInfo={hostInfo}
                   rangeData={rangeData}
@@ -204,17 +249,21 @@ export default function App() {
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
             <div className="flex flex-col gap-4 lg:col-span-5">
               <FileUploadCard
-                onRangeLoaded={setRangeData}
-                onSourceFileChanged={setUploadedFile}
+                workbook={uploadedWorkbook}
+                selectedSheetName={selectedSheetName}
+                isSampleData={isSampleData}
+                onWorkbookChanged={handleWorkbookChanged}
+                onSheetSelected={handleSheetSelected}
               />
               <ManualCleaningCard
                 hostInfo={hostInfo}
                 rangeData={rangeData}
                 sourceFile={uploadedFile}
+                datasetKey={datasetKey}
               />
             </div>
             <div className="flex flex-col gap-4 lg:col-span-7">
-              <QualityReportCard rangeData={rangeData} />
+              <QualityReportCard rangeData={rangeData} datasetKey={datasetKey} />
             </div>
           </div>
         )}
@@ -228,8 +277,11 @@ export default function App() {
                 onDisconnect={() => setByokSession(null)}
               />
               <FileUploadCard
-                onRangeLoaded={setRangeData}
-                onSourceFileChanged={setUploadedFile}
+                workbook={uploadedWorkbook}
+                selectedSheetName={selectedSheetName}
+                isSampleData={isSampleData}
+                onWorkbookChanged={handleWorkbookChanged}
+                onSheetSelected={handleSheetSelected}
               />
             </div>
             <div className="flex flex-col gap-4 lg:col-span-7">

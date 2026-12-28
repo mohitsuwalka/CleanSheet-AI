@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -15,6 +15,7 @@ import type { ExcelRangeData } from '../types/excel';
 
 interface QualityReportCardProps {
   rangeData: ExcelRangeData | null;
+  datasetKey?: number;
 }
 
 const ISSUE_TYPE_LABELS: Record<IssueType, string> = {
@@ -62,17 +63,63 @@ function getScoreColors(score: number): {
   };
 }
 
-export function QualityReportCard({ rangeData }: QualityReportCardProps) {
+export function QualityReportCard({ rangeData, datasetKey }: QualityReportCardProps) {
   const [report, setReport] = useState<QualityReport | null>(null);
+  const [analyzedDatasetKey, setAnalyzedDatasetKey] = useState<number | null>(null);
+  const [analyzedRangeRef, setAnalyzedRangeRef] = useState<ExcelRangeData | null>(null);
   const [analyzedAddress, setAnalyzedAddress] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<'all' | IssueSeverity>('all');
   const [showBreakdown, setShowBreakdown] = useState<boolean>(false);
 
+  // Synchronous dataset identity refs + request tracking to eliminate async race windows.
+  const latestDatasetRef = useRef<{ rangeData: ExcelRangeData | null; datasetKey?: number }>({
+    rangeData,
+    datasetKey,
+  });
+  latestDatasetRef.current = { rangeData, datasetKey };
+
+  const requestIdRef = useRef<number>(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const cancelPendingRequest = () => {
+    requestIdRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
+
+  // Reset report state and cancel any in-flight analysis whenever dataset identity changes.
+  useEffect(() => {
+    cancelPendingRequest();
+    setReport(null);
+    setAnalyzedDatasetKey(null);
+    setAnalyzedRangeRef(null);
+    setAnalyzedAddress(null);
+    setIsAnalyzing(false);
+    setError(null);
+    setSeverityFilter('all');
+    setShowBreakdown(false);
+  }, [rangeData, datasetKey]);
+
+  // Cancel any in-flight analysis on unmount.
+  useEffect(() => {
+    return () => {
+      cancelPendingRequest();
+    };
+  }, []);
+
   const canAnalyze = Boolean(rangeData && !rangeData.isEmpty);
   const isStale = Boolean(
-    report && rangeData && analyzedAddress && analyzedAddress !== rangeData.address
+    report &&
+      rangeData &&
+      ((datasetKey !== undefined &&
+        analyzedDatasetKey !== null &&
+        analyzedDatasetKey !== datasetKey) ||
+        (analyzedRangeRef !== null && analyzedRangeRef !== rangeData) ||
+        (analyzedAddress && analyzedAddress !== rangeData.address))
   );
 
   const handleAnalyze = async () => {
@@ -80,26 +127,54 @@ export function QualityReportCard({ rangeData }: QualityReportCardProps) {
       return;
     }
 
+    cancelPendingRequest();
+    const requestId = requestIdRef.current;
+    const requestRange = rangeData;
+    const requestDatasetKey = datasetKey;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const isCurrentRequest = () =>
+      requestIdRef.current === requestId &&
+      latestDatasetRef.current.rangeData === requestRange &&
+      latestDatasetRef.current.datasetKey === requestDatasetKey;
+
     setIsAnalyzing(true);
     setError(null);
     try {
-      const result = await analyzeDataset({
-        sheet_name: rangeData.sheetName,
-        source_address: rangeData.address,
-        values: rangeData.values,
-        formulas: rangeData.formulas,
-      });
+      const result = await analyzeDataset(
+        {
+          sheet_name: requestRange.sheetName,
+          source_address: requestRange.address,
+          values: requestRange.values,
+          formulas: requestRange.formulas,
+        },
+        { signal: controller.signal }
+      );
+      if (!isCurrentRequest()) {
+        return;
+      }
       setReport(result);
-      setAnalyzedAddress(rangeData.address);
+      setAnalyzedDatasetKey(requestDatasetKey ?? null);
+      setAnalyzedRangeRef(requestRange);
+      setAnalyzedAddress(requestRange.address);
       setSeverityFilter('all');
     } catch (err) {
+      if (!isCurrentRequest() || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
       setReport(null);
+      setAnalyzedDatasetKey(null);
+      setAnalyzedRangeRef(null);
       setAnalyzedAddress(null);
       setError(
         err instanceof Error ? err.message : 'Unable to analyze the selected range.'
       );
     } finally {
-      setIsAnalyzing(false);
+      if (isCurrentRequest()) {
+        abortControllerRef.current = null;
+        setIsAnalyzing(false);
+      }
     }
   };
 

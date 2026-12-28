@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -31,6 +31,7 @@ interface ManualCleaningCardProps {
   hostInfo: ExcelHostInfo;
   rangeData: ExcelRangeData | null;
   sourceFile?: File | null;
+  datasetKey?: number;
 }
 
 type PreviewTab = 'changes' | 'before' | 'after';
@@ -149,6 +150,7 @@ export function ManualCleaningCard({
   hostInfo,
   rangeData,
   sourceFile = null,
+  datasetKey,
 }: ManualCleaningCardProps) {
   const isExcel = hostInfo.environment === 'excel';
   const canExportFile = !isExcel && Boolean(sourceFile);
@@ -176,20 +178,51 @@ export function ManualCleaningCard({
   const [createdResult, setCreatedResult] = useState<CreatedWorksheetResult | null>(null);
   const [downloadedFilename, setDownloadedFilename] = useState<string | null>(null);
 
-  // Reset preview & approval whenever source range or operation changes
+  // Synchronous dataset/operation refs + request tracking to eliminate async race windows.
+  const latestContextRef = useRef<{
+    rangeData: ExcelRangeData | null;
+    datasetKey?: number;
+    operation: ManualCleanOperationType;
+  }>({ rangeData, datasetKey, operation });
+  latestContextRef.current = { rangeData, datasetKey, operation };
+
+  const previewRequestIdRef = useRef<number>(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const applyRequestIdRef = useRef<number>(0);
+
+  const cancelPendingRequests = () => {
+    previewRequestIdRef.current += 1;
+    applyRequestIdRef.current += 1;
+    if (previewAbortRef.current) {
+      previewAbortRef.current.abort();
+      previewAbortRef.current = null;
+    }
+  };
+
+  // Reset preview & approval and invalidate in-flight requests whenever dataset identity or operation changes.
   useEffect(() => {
+    cancelPendingRequests();
     setPreview(null);
     setApproved(false);
     setFormulaAcknowledged(false);
+    setIsPreviewing(false);
+    setIsApplying(false);
     setError(null);
     setCreatedResult(null);
     setDownloadedFilename(null);
-  }, [rangeData?.address, operation]);
+  }, [rangeData, datasetKey, operation]);
 
-  // Reset column selection when range column count changes
+  // Reset column selection whenever the underlying dataset changes
   useEffect(() => {
     setSelectedCols([]);
-  }, [rangeData?.address]);
+  }, [rangeData, datasetKey]);
+
+  // Cancel any in-flight preview request on unmount
+  useEffect(() => {
+    return () => {
+      cancelPendingRequests();
+    };
+  }, []);
 
   const totalCols = rangeData?.columnCount ?? 0;
   const colLabels = Array.from({ length: totalCols }, (_, idx) => {
@@ -216,6 +249,24 @@ export function ManualCleaningCard({
       return;
     }
 
+    previewRequestIdRef.current += 1;
+    if (previewAbortRef.current) {
+      previewAbortRef.current.abort();
+      previewAbortRef.current = null;
+    }
+    const requestId = previewRequestIdRef.current;
+    const requestRange = rangeData;
+    const requestDatasetKey = datasetKey;
+    const requestOperation = operation;
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+
+    const isCurrentPreview = () =>
+      previewRequestIdRef.current === requestId &&
+      latestContextRef.current.rangeData === requestRange &&
+      latestContextRef.current.datasetKey === requestDatasetKey &&
+      latestContextRef.current.operation === requestOperation;
+
     setIsPreviewing(true);
     setError(null);
     setCreatedResult(null);
@@ -223,37 +274,49 @@ export function ManualCleaningCard({
     setFormulaAcknowledged(false);
 
     const params: Record<string, string | number | boolean | null> = {};
-    if (operation === 'find_replace') {
+    if (requestOperation === 'find_replace') {
       params.search_value = searchValue;
       params.replacement_value = replacementValue;
       params.match_mode = matchMode;
       params.case_sensitive = caseSensitive;
-    } else if (operation === 'change_case') {
+    } else if (requestOperation === 'change_case') {
       params.case_mode = caseMode;
-    } else if (operation === 'fill_missing') {
+    } else if (requestOperation === 'fill_missing') {
       params.fill_value = fillValue;
     }
 
     try {
-      const result = await previewCleaning({
-        sheet_name: rangeData.sheetName,
-        source_address: rangeData.address,
-        values: rangeData.values,
-        formulas: rangeData.formulas,
-        operation,
-        column_indices:
-          supportsColumnSelection && selectedCols.length > 0 ? selectedCols : null,
-        params,
-      });
+      const result = await previewCleaning(
+        {
+          sheet_name: requestRange.sheetName,
+          source_address: requestRange.address,
+          values: requestRange.values,
+          formulas: requestRange.formulas,
+          operation: requestOperation,
+          column_indices:
+            supportsColumnSelection && selectedCols.length > 0 ? selectedCols : null,
+          params,
+        },
+        { signal: controller.signal }
+      );
+      if (!isCurrentPreview()) {
+        return;
+      }
       setPreview(result);
       setPreviewTab(
         result.changes.length > 0 ? 'changes' : result.removed_row_count > 0 ? 'after' : 'changes'
       );
     } catch (err) {
+      if (!isCurrentPreview() || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
       setPreview(null);
       setError(err instanceof Error ? err.message : 'Unable to generate cleaning preview.');
     } finally {
-      setIsPreviewing(false);
+      if (isCurrentPreview()) {
+        previewAbortRef.current = null;
+        setIsPreviewing(false);
+      }
     }
   };
 
@@ -271,6 +334,17 @@ export function ManualCleaningCard({
       return;
     }
 
+    applyRequestIdRef.current += 1;
+    const requestId = applyRequestIdRef.current;
+    const requestRange = rangeData;
+    const requestDatasetKey = datasetKey;
+    const requestOperation = operation;
+    const isCurrentApply = () =>
+      applyRequestIdRef.current === requestId &&
+      latestContextRef.current.rangeData === requestRange &&
+      latestContextRef.current.datasetKey === requestDatasetKey &&
+      latestContextRef.current.operation === requestOperation;
+
     setIsApplying(true);
     setError(null);
     setCreatedResult(null);
@@ -278,6 +352,9 @@ export function ManualCleaningCard({
     try {
       if (isExcel) {
         const result = await createCleanedWorksheet(preview.cleaned_values, 'Cleaned Data');
+        if (!isCurrentApply()) {
+          return;
+        }
         setCreatedResult(result);
       } else if (sourceFile) {
         const { blob, downloadName } = await exportCleanedWorkbook({
@@ -286,12 +363,18 @@ export function ManualCleaningCard({
           sheetName: 'Cleaned Data',
           originalFile: sourceFile,
         });
+        if (!isCurrentApply()) {
+          return;
+        }
         triggerBlobDownload(blob, downloadName);
         setDownloadedFilename(downloadName);
       }
       setApproved(false);
       setFormulaAcknowledged(false);
     } catch (err) {
+      if (!isCurrentApply()) {
+        return;
+      }
       if (err instanceof ExcelReadError) {
         setError(err.code ? `${err.message} (Code: ${err.code})` : err.message);
       } else if (err instanceof Error) {
@@ -300,7 +383,9 @@ export function ManualCleaningCard({
         setError('Unable to create cleaned worksheet in Excel.');
       }
     } finally {
-      setIsApplying(false);
+      if (isCurrentApply()) {
+        setIsApplying(false);
+      }
     }
   };
 

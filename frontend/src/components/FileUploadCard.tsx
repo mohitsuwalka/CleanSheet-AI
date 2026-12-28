@@ -5,16 +5,28 @@ import {
   FileSpreadsheet,
   Grid3X3,
   Loader2,
+  RotateCcw,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
+import { buildSampleWorkbook } from '../data/sampleDataset';
 import { parseUploadedFile } from '../services/apiClient';
 import type { ParsedSheetData, ParsedWorkbookResponse } from '../types/api';
 import type { ExcelRangeData } from '../types/excel';
 
 interface FileUploadCardProps {
-  onRangeLoaded: (data: ExcelRangeData | null) => void;
-  onSourceFileChanged: (file: File | null) => void;
+  workbook: ParsedWorkbookResponse | null;
+  selectedSheetName: string;
+  isSampleData: boolean;
+  onWorkbookChanged: (
+    workbook: ParsedWorkbookResponse | null,
+    selectedSheetName: string,
+    isSample: boolean,
+    file: File | null,
+    rangeData: ExcelRangeData | null
+  ) => void;
+  onSheetSelected: (sheetName: string, rangeData: ExcelRangeData | null) => void;
 }
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -37,18 +49,25 @@ function toExcelRangeData(sheet: ParsedSheetData): ExcelRangeData {
 }
 
 export function FileUploadCard({
-  onRangeLoaded,
-  onSourceFileChanged,
+  workbook,
+  selectedSheetName,
+  isSampleData,
+  onWorkbookChanged,
+  onSheetSelected,
 }: FileUploadCardProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [workbook, setWorkbook] = useState<ParsedWorkbookResponse | null>(null);
-  const [selectedSheetName, setSelectedSheetName] = useState<string>('');
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const selectedSheet =
     workbook?.sheets.find((sheet) => sheet.name === selectedSheetName) ?? null;
+
+  const resetNativeInput = () => {
+    if (inputRef.current) {
+      inputRef.current.value = '';
+    }
+  };
 
   const processFile = async (file: File) => {
     setError(null);
@@ -70,37 +89,47 @@ export function FileUploadCard({
     setIsUploading(true);
     try {
       const parsed = await parseUploadedFile(file);
-      setWorkbook(parsed);
       const firstSheet = parsed.sheets[0] ?? null;
-      setSelectedSheetName(firstSheet?.name ?? '');
-      onSourceFileChanged(file);
-      onRangeLoaded(firstSheet ? toExcelRangeData(firstSheet) : null);
+      onWorkbookChanged(
+        parsed,
+        firstSheet?.name ?? '',
+        false,
+        file,
+        firstSheet ? toExcelRangeData(firstSheet) : null
+      );
+      resetNativeInput();
     } catch (err) {
-      setWorkbook(null);
-      setSelectedSheetName('');
-      onSourceFileChanged(null);
-      onRangeLoaded(null);
+      onWorkbookChanged(null, '', false, null, null);
+      resetNativeInput();
       setError(err instanceof Error ? err.message : 'Unable to parse the uploaded file.');
     } finally {
       setIsUploading(false);
     }
   };
 
+  const handleLoadSample = () => {
+    setError(null);
+    resetNativeInput();
+    const { workbook: sampleWorkbook, file: sampleFile } = buildSampleWorkbook();
+    const firstSheet = sampleWorkbook.sheets[0];
+    onWorkbookChanged(
+      sampleWorkbook,
+      firstSheet.name,
+      true,
+      sampleFile,
+      toExcelRangeData(firstSheet)
+    );
+  };
+
   const handleSheetChange = (sheetName: string) => {
-    setSelectedSheetName(sheetName);
     const next = workbook?.sheets.find((sheet) => sheet.name === sheetName) ?? null;
-    onRangeLoaded(next ? toExcelRangeData(next) : null);
+    onSheetSelected(sheetName, next ? toExcelRangeData(next) : null);
   };
 
   const handleClearFile = () => {
-    setWorkbook(null);
-    setSelectedSheetName('');
     setError(null);
-    onSourceFileChanged(null);
-    onRangeLoaded(null);
-    if (inputRef.current) {
-      inputRef.current.value = '';
-    }
+    resetNativeInput();
+    onWorkbookChanged(null, '', false, null, null);
   };
 
   const previewRows = selectedSheet ? selectedSheet.values.slice(0, MAX_PREVIEW_ROWS) : [];
@@ -143,51 +172,66 @@ export function FileUploadCard({
       />
 
       {!workbook && (
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDragging(false);
-            const file = e.dataTransfer.files?.[0];
-            if (file) {
-              void processFile(file);
-            }
-          }}
-          onClick={() => !isUploading && inputRef.current?.click()}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && !isUploading) {
+        <div className="mt-3 space-y-2.5">
+          <div
+            onDragOver={(e) => {
               e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
-          className={`mt-3 flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-4 py-5 text-center transition-colors ${
-            isDragging
-              ? 'border-brand bg-brand-soft'
-              : 'border-surface-border bg-surface-muted hover:border-brand-border hover:bg-brand-soft/40'
-          }`}
-        >
-          {isUploading ? (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin text-brand" aria-hidden="true" />
-              <p className="mt-2 text-xs font-medium text-navy">Parsing workbook...</p>
-            </>
-          ) : (
-            <>
-              <Upload className="h-5 w-5 text-navy-muted" aria-hidden="true" />
-              <p className="mt-2 text-xs font-semibold text-navy">
-                Click to upload or drag &amp; drop
-              </p>
-              <p className="mt-0.5 text-[11px] text-navy-subtle">
-                Excel (.xlsx) or UTF-8 CSV (.csv), up to 10 MB
-              </p>
-            </>
-          )}
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) {
+                void processFile(file);
+              }
+            }}
+            onClick={() => !isUploading && inputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && !isUploading) {
+                e.preventDefault();
+                inputRef.current?.click();
+              }
+            }}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed px-4 py-5 text-center transition-colors ${
+              isDragging
+                ? 'border-brand bg-brand-soft'
+                : 'border-surface-border bg-surface-muted hover:border-brand-border hover:bg-brand-soft/40'
+            }`}
+          >
+            {isUploading ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin text-brand" aria-hidden="true" />
+                <p className="mt-2 text-xs font-medium text-navy">Parsing workbook...</p>
+              </>
+            ) : (
+              <>
+                <Upload className="h-5 w-5 text-navy-muted" aria-hidden="true" />
+                <p className="mt-2 text-xs font-semibold text-navy">
+                  Click to upload or drag &amp; drop
+                </p>
+                <p className="mt-0.5 text-[11px] text-navy-subtle">
+                  Excel (.xlsx) or UTF-8 CSV (.csv), up to 10 MB
+                </p>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLoadSample}
+            disabled={isUploading}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-surface-border bg-surface px-3 py-2 text-xs font-medium text-navy transition-colors hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+            Try Sample Dataset
+          </button>
+          <p className="text-center text-[10px] text-navy-subtle">
+            Loads a fictional 17-row customer sheet to explore profiling and cleaning safely.
+          </p>
         </div>
       )}
 
@@ -205,22 +249,41 @@ export function FileUploadCard({
         <div className="mt-3 space-y-2.5 border-t border-surface-border pt-3">
           <div className="flex items-center justify-between gap-2 rounded-md border border-surface-border bg-surface-muted px-2.5 py-2">
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-navy" title={workbook.file_name}>
-                {workbook.file_name}
-              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="truncate text-xs font-semibold text-navy" title={workbook.file_name}>
+                  {workbook.file_name}
+                </p>
+                {isSampleData && (
+                  <span className="shrink-0 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                    Fictional sample data
+                  </span>
+                )}
+              </div>
               <p className="text-[10px] uppercase text-navy-subtle">
                 {workbook.file_type} &middot; {workbook.sheet_names.length}{' '}
                 {workbook.sheet_names.length === 1 ? 'sheet' : 'sheets'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleClearFile}
-              aria-label="Remove uploaded file"
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-surface-border bg-surface text-navy-muted hover:text-navy"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            {isSampleData ? (
+              <button
+                type="button"
+                onClick={handleClearFile}
+                aria-label="Reset sample dataset"
+                className="inline-flex shrink-0 items-center gap-1 rounded border border-surface-border bg-surface px-2 py-1 text-[11px] font-medium text-navy-muted transition-colors hover:border-brand-border hover:text-navy"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Reset Sample
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleClearFile}
+                aria-label="Remove uploaded file"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-surface-border bg-surface text-navy-muted hover:text-navy"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           {workbook.sheet_names.length > 1 && (

@@ -77,17 +77,25 @@ export function getHealthStatus(): Promise<HealthResponse> {
   return requestJson<HealthResponse>('/api/v1/health');
 }
 
-export function analyzeDataset(payload: AnalyzeRequest): Promise<QualityReport> {
+export function analyzeDataset(
+  payload: AnalyzeRequest,
+  options?: { signal?: AbortSignal }
+): Promise<QualityReport> {
   return requestJson<QualityReport>('/api/v1/analyze', {
     method: 'POST',
     body: JSON.stringify(payload),
+    signal: options?.signal,
   });
 }
 
-export function previewCleaning(payload: CleanPreviewRequest): Promise<CleanPreviewResponse> {
+export function previewCleaning(
+  payload: CleanPreviewRequest,
+  options?: { signal?: AbortSignal }
+): Promise<CleanPreviewResponse> {
   return requestJson<CleanPreviewResponse>('/api/v1/clean/preview', {
     method: 'POST',
     body: JSON.stringify(payload),
+    signal: options?.signal,
   });
 }
 
