@@ -7,6 +7,8 @@ import {
   ChevronUp,
   Download,
   FilePlus2,
+  FileText,
+  History,
   Info,
   Loader2,
   Plus,
@@ -22,6 +24,12 @@ import {
   triggerBlobDownload,
 } from '../services/apiClient';
 import { createCleanedWorksheet, ExcelReadError } from '../services/excelService';
+import {
+  buildCsvQualityReport,
+  buildHtmlQualityReport,
+  sanitizeReportFilename,
+  type SafeOperationSummary,
+} from '../utils/qualityReportExport';
 import type {
   ManualCleanOperationType,
   PipelinePreviewResponse,
@@ -48,6 +56,71 @@ type MatchMode = 'exact' | 'contains';
 const MAX_TABLE_ROWS = 60;
 const MAX_TABLE_COLS = 15;
 const MAX_QUEUED_STEPS = 20;
+const MAX_SESSION_HISTORY_ENTRIES = 50;
+
+interface SessionHistoryEntry {
+  id: number;
+  timestamp: string;
+  status: 'previewed' | 'worksheet_created' | 'download_initiated';
+  datasetName: string;
+  sheetName: string;
+  stepCount: number;
+  steps: Array<{
+    order: number;
+    label: string;
+    detail: string;
+    changedCells?: number;
+    removedRows?: number;
+  }>;
+  changedCellCount: number;
+  affectedRowsCount: number;
+  removedRowCount: number;
+  beforeScore: number | null;
+  afterScore: number | null;
+  scoreDelta: number | null;
+  outputTarget?: string;
+}
+
+interface SessionHistoryState {
+  ownerRange: ExcelRangeData | null;
+  ownerDatasetKey?: number;
+  entries: SessionHistoryEntry[];
+}
+
+function buildSafeStepDetail(step: QueuedStep): string {
+  const cols = step.input.column_indices;
+  const scope =
+    cols && cols.length > 0
+      ? `${cols.length} selected ${cols.length === 1 ? 'column' : 'columns'}`
+      : 'All columns';
+
+  if (step.input.operation === 'find_replace') {
+    const mode = step.input.params.match_mode === 'contains' ? 'Contains match' : 'Exact match';
+    const casing = step.input.params.case_sensitive ? 'case-sensitive' : 'case-insensitive';
+    return `${mode}, ${casing} · ${scope}`;
+  }
+  if (step.input.operation === 'change_case') {
+    const cm = step.input.params.case_mode;
+    const caseLabel =
+      cm === 'upper' ? 'UPPERCASE' : cm === 'lower' ? 'lowercase' : 'Title Case';
+    return `${caseLabel} · ${scope}`;
+  }
+  if (step.input.operation === 'fill_missing') {
+    return `Explicit fill value · ${scope}`;
+  }
+  if (step.input.operation === 'remove_duplicates') {
+    return 'All columns (keep first occurrence)';
+  }
+  return `Trim leading/trailing spaces · ${scope}`;
+}
+
+function formatHistoryTimestamp(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) {
+    return iso;
+  }
+  return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
 
 interface QueuedStep {
   id: string;
@@ -213,8 +286,47 @@ export function ManualCleaningCard({
   const [preview, setPreview] = useState<PipelinePreviewResponse | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTab>('changes');
   const [showQualityBreakdown, setShowQualityBreakdown] = useState<boolean>(false);
+  const [showSessionHistory, setShowSessionHistory] = useState<boolean>(false);
+  const [reportFeedback, setReportFeedback] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
   const [approved, setApproved] = useState<boolean>(false);
   const [formulaAcknowledged, setFormulaAcknowledged] = useState<boolean>(false);
+
+  // Memory-only, dataset-scoped cleaning history (bounded to MAX_SESSION_HISTORY_ENTRIES).
+  const [sessionHistoryState, setSessionHistoryState] = useState<SessionHistoryState>({
+    ownerRange: rangeData,
+    ownerDatasetKey: datasetKey,
+    entries: [],
+  });
+  const nextHistoryEntryIdRef = useRef<number>(1);
+  const sessionHistoryMatchesDataset =
+    sessionHistoryState.ownerRange === rangeData &&
+    sessionHistoryState.ownerDatasetKey === datasetKey;
+  const sessionHistoryEntries = sessionHistoryMatchesDataset
+    ? sessionHistoryState.entries
+    : [];
+
+  const appendSessionHistoryEntry = (
+    ownerRange: ExcelRangeData,
+    ownerDatasetKey: number | undefined,
+    entry: Omit<SessionHistoryEntry, 'id'>
+  ) => {
+    const id = nextHistoryEntryIdRef.current;
+    nextHistoryEntryIdRef.current += 1;
+    const fullEntry: SessionHistoryEntry = { ...entry, id };
+
+    setSessionHistoryState((prev) => {
+      const sameOwner =
+        prev.ownerRange === ownerRange && prev.ownerDatasetKey === ownerDatasetKey;
+      const baseEntries = sameOwner ? prev.entries : [];
+      const nextEntries = [fullEntry, ...baseEntries].slice(0, MAX_SESSION_HISTORY_ENTRIES);
+      return {
+        ownerRange,
+        ownerDatasetKey,
+        entries: nextEntries,
+      };
+    });
+  };
 
   // Request & write state
   const [isPreviewing, setIsPreviewing] = useState<boolean>(false);
@@ -257,6 +369,13 @@ export function ManualCleaningCard({
     setSelectedCols([]);
     setPreview(null);
     setShowQualityBreakdown(false);
+    setSessionHistoryState({
+      ownerRange: rangeData,
+      ownerDatasetKey: datasetKey,
+      entries: [],
+    });
+    setReportFeedback(null);
+    setReportError(null);
     setApproved(false);
     setFormulaAcknowledged(false);
     setIsPreviewing(false);
@@ -300,7 +419,9 @@ export function ManualCleaningCard({
     const requestRange = rangeData;
     const requestDatasetKey = datasetKey;
     const requestStepsKey = activeStepsKey;
-    const requestSteps = activeSteps.map((step) => step.input);
+    const requestStepSnapshots = activeSteps.map((step) => step);
+    const requestSteps = requestStepSnapshots.map((step) => step.input);
+    const requestDatasetName = sourceFile?.name ?? requestRange.sheetName;
     const controller = new AbortController();
     previewAbortRef.current = controller;
 
@@ -311,6 +432,8 @@ export function ManualCleaningCard({
       latestContextRef.current.stepsKey === requestStepsKey;
 
     setIsPreviewing(true);
+    setReportFeedback(null);
+    setReportError(null);
 
     void (async () => {
       try {
@@ -335,6 +458,34 @@ export function ManualCleaningCard({
               ? 'after'
               : 'changes'
         );
+
+        const summaryLookup = new Map(
+          result.step_summaries.map((item) => [item.step_id, item])
+        );
+        const stepSnapshots = requestStepSnapshots.map((step, idx) => {
+          const stepSummary = summaryLookup.get(step.id);
+          return {
+            order: idx + 1,
+            label: step.label,
+            detail: buildSafeStepDetail(step),
+            changedCells: stepSummary?.changed_cell_count,
+            removedRows: stepSummary?.removed_row_count,
+          };
+        });
+        appendSessionHistoryEntry(requestRange, requestDatasetKey, {
+          timestamp: new Date().toISOString(),
+          status: 'previewed',
+          datasetName: requestDatasetName,
+          sheetName: requestRange.sheetName,
+          stepCount: stepSnapshots.length,
+          steps: stepSnapshots,
+          changedCellCount: result.changed_cell_count,
+          affectedRowsCount: result.affected_rows_count,
+          removedRowCount: result.removed_row_count,
+          beforeScore: result.quality_comparison?.before_score ?? null,
+          afterScore: result.quality_comparison?.after_score ?? null,
+          scoreDelta: result.quality_comparison?.score_delta ?? null,
+        });
       } catch (err) {
         if (
           !isCurrentPreview() ||
@@ -517,11 +668,30 @@ export function ManualCleaningCard({
     const requestRange = rangeData;
     const requestDatasetKey = datasetKey;
     const requestStepsKey = activeStepsKey;
+    const requestPreviewSnapshot = preview;
+    const requestStepSnapshots = activeSteps.map((step) => step);
+    const requestDatasetName = sourceFile?.name ?? requestRange?.sheetName ?? 'dataset';
     const isCurrentApply = () =>
       applyRequestIdRef.current === requestId &&
       latestContextRef.current.rangeData === requestRange &&
       latestContextRef.current.datasetKey === requestDatasetKey &&
       latestContextRef.current.stepsKey === requestStepsKey;
+
+    const buildApplyHistorySteps = () => {
+      const summaryLookup = new Map(
+        requestPreviewSnapshot.step_summaries.map((item) => [item.step_id, item])
+      );
+      return requestStepSnapshots.map((step, idx) => {
+        const stepSummary = summaryLookup.get(step.id);
+        return {
+          order: idx + 1,
+          label: step.label,
+          detail: buildSafeStepDetail(step),
+          changedCells: stepSummary?.changed_cell_count,
+          removedRows: stepSummary?.removed_row_count,
+        };
+      });
+    };
 
     setIsApplying(true);
     setError(null);
@@ -530,10 +700,25 @@ export function ManualCleaningCard({
     try {
       if (isExcel) {
         const result = await createCleanedWorksheet(preview.cleaned_values, 'Cleaned Data');
-        if (!isCurrentApply()) {
+        if (!isCurrentApply() || !requestRange) {
           return;
         }
         setCreatedResult(result);
+        appendSessionHistoryEntry(requestRange, requestDatasetKey, {
+          timestamp: new Date().toISOString(),
+          status: 'worksheet_created',
+          datasetName: requestDatasetName,
+          sheetName: requestRange.sheetName,
+          stepCount: requestStepSnapshots.length,
+          steps: buildApplyHistorySteps(),
+          changedCellCount: requestPreviewSnapshot.changed_cell_count,
+          affectedRowsCount: requestPreviewSnapshot.affected_rows_count,
+          removedRowCount: requestPreviewSnapshot.removed_row_count,
+          beforeScore: requestPreviewSnapshot.quality_comparison?.before_score ?? null,
+          afterScore: requestPreviewSnapshot.quality_comparison?.after_score ?? null,
+          scoreDelta: requestPreviewSnapshot.quality_comparison?.score_delta ?? null,
+          outputTarget: result.sheetName,
+        });
       } else if (sourceFile) {
         const { blob, downloadName } = await exportCleanedWorkbook({
           cleanedValues: preview.cleaned_values,
@@ -541,11 +726,26 @@ export function ManualCleaningCard({
           sheetName: 'Cleaned Data',
           originalFile: sourceFile,
         });
-        if (!isCurrentApply()) {
+        if (!isCurrentApply() || !requestRange) {
           return;
         }
         triggerBlobDownload(blob, downloadName);
         setDownloadedFilename(downloadName);
+        appendSessionHistoryEntry(requestRange, requestDatasetKey, {
+          timestamp: new Date().toISOString(),
+          status: 'download_initiated',
+          datasetName: requestDatasetName,
+          sheetName: requestRange.sheetName,
+          stepCount: requestStepSnapshots.length,
+          steps: buildApplyHistorySteps(),
+          changedCellCount: requestPreviewSnapshot.changed_cell_count,
+          affectedRowsCount: requestPreviewSnapshot.affected_rows_count,
+          removedRowCount: requestPreviewSnapshot.removed_row_count,
+          beforeScore: requestPreviewSnapshot.quality_comparison?.before_score ?? null,
+          afterScore: requestPreviewSnapshot.quality_comparison?.after_score ?? null,
+          scoreDelta: requestPreviewSnapshot.quality_comparison?.score_delta ?? null,
+          outputTarget: downloadName,
+        });
       }
       setApproved(false);
       setFormulaAcknowledged(false);
@@ -564,6 +764,68 @@ export function ManualCleaningCard({
       if (isCurrentApply()) {
         setIsApplying(false);
       }
+    }
+  };
+
+  const canDownloadReport = Boolean(
+    rangeData && !rangeData.isEmpty && preview && !isPreviewing && activeSteps.length > 0 && historyMatchesDataset
+  );
+
+  const handleDownloadReport = (format: 'html' | 'csv') => {
+    if (!canDownloadReport || !rangeData || !preview) {
+      return;
+    }
+    setReportFeedback(null);
+    setReportError(null);
+    try {
+      const datasetName = sourceFile?.name ?? rangeData.sheetName;
+      const operations: SafeOperationSummary[] = activeSteps.map((step, idx) => {
+        const summary = stepSummaryMap.get(step.id);
+        return {
+          order: idx + 1,
+          label: step.label,
+          safeDetail: buildSafeStepDetail(step),
+          changedCells: summary?.changed_cell_count,
+          removedRows: summary?.removed_row_count,
+        };
+      });
+
+      const reportInput = {
+        generatedAt: new Date().toISOString(),
+        datasetName,
+        sheetName: rangeData.sheetName,
+        sourceAddress: rangeData.address,
+        rowCount: rangeData.rowCount,
+        columnCount: rangeData.columnCount,
+        changedCellCount: preview.changed_cell_count,
+        affectedRowsCount: preview.affected_rows_count,
+        removedRowCount: preview.removed_row_count,
+        containsFormulas: preview.contains_formulas,
+        formulaCellCount: preview.formula_cell_count,
+        warnings: preview.warnings,
+        operations,
+        qualityComparison: preview.quality_comparison,
+      };
+
+      const filename = sanitizeReportFilename(datasetName, format);
+      const content =
+        format === 'html'
+          ? buildHtmlQualityReport(reportInput)
+          : buildCsvQualityReport(reportInput);
+      const mimeType =
+        format === 'html' ? 'text/html;charset=utf-8' : 'text/csv;charset=utf-8';
+
+      const blob = new Blob([content], { type: mimeType });
+      triggerBlobDownload(blob, filename);
+      setReportFeedback(
+        format === 'html'
+          ? `Report download initiated: ${filename} (open and Print → Save as PDF).`
+          : `CSV summary download initiated: ${filename}.`
+      );
+    } catch (err) {
+      setReportError(
+        err instanceof Error ? err.message : 'Unable to generate the quality report.'
+      );
     }
   };
 
@@ -1263,8 +1525,142 @@ export function ManualCleaningCard({
                   )}
                 </button>
               </div>
+
+              {/* Downloadable Quality Reports (metadata only, zero raw rows) */}
+              <div className="space-y-1.5 rounded-md border border-surface-border bg-surface-muted p-2.5">
+                <div className="flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 text-navy-muted" aria-hidden="true" />
+                  <p className="text-[11px] font-semibold text-navy">Quality Report Export</p>
+                </div>
+                <p className="text-[10px] leading-snug text-navy-subtle">
+                  Downloads scores, metrics, and safe operation summaries only — no raw rows,
+                  emails, secrets, or literal search/fill text.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadReport('html')}
+                    disabled={!canDownloadReport}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-surface-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-navy transition-colors hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    Download Quality Report (.html)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadReport('csv')}
+                    disabled={!canDownloadReport}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-surface-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-navy transition-colors hover:border-brand-border hover:bg-brand-soft hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    Download Summary (.csv)
+                  </button>
+                </div>
+                {reportFeedback && (
+                  <p role="status" aria-live="polite" className="text-[10px] text-brand">
+                    {reportFeedback}
+                  </p>
+                )}
+                {reportError && (
+                  <p role="alert" className="text-[10px] text-red-700">
+                    {reportError}
+                  </p>
+                )}
+              </div>
             </div>
           )}
+
+          {/* Session-only Cleaning History (collapsible, newest first) */}
+          <div className="rounded-md border border-surface-border bg-surface-muted p-2.5">
+            <button
+              type="button"
+              aria-expanded={showSessionHistory}
+              onClick={() => setShowSessionHistory((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-navy">
+                <History className="h-3.5 w-3.5 text-navy-muted" aria-hidden="true" />
+                Cleaning History
+                <span className="rounded border border-surface-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-navy-subtle">
+                  {sessionHistoryEntries.length}
+                </span>
+              </span>
+              {showSessionHistory ? (
+                <ChevronUp className="h-3.5 w-3.5 shrink-0 text-navy-subtle" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-navy-subtle" aria-hidden="true" />
+              )}
+            </button>
+
+            {showSessionHistory && (
+              <div className="mt-2 space-y-2 border-t border-surface-border pt-2">
+                <p className="text-[10px] text-navy-subtle">
+                  Session-only history for the current dataset (cleared when switching files or
+                  reloading; never stored in browser storage).
+                </p>
+
+                {sessionHistoryEntries.length === 0 ? (
+                  <p className="text-[11px] text-navy-subtle">
+                    No previewed or completed cleaning events recorded yet.
+                  </p>
+                ) : (
+                  <ol className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                    {sessionHistoryEntries.map((entry) => {
+                      const statusLabel =
+                        entry.status === 'worksheet_created'
+                          ? 'Worksheet Created'
+                          : entry.status === 'download_initiated'
+                            ? 'Download Initiated'
+                            : 'Previewed';
+                      const statusClass =
+                        entry.status === 'previewed'
+                          ? 'border-surface-border bg-surface-subtle text-navy-muted'
+                          : 'border-brand-border bg-brand-soft text-brand';
+                      return (
+                        <li
+                          key={entry.id}
+                          className="space-y-1 rounded border border-surface-border bg-surface p-2 text-[10px]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span
+                              className={`inline-flex rounded border px-1.5 py-0.5 text-[9px] font-semibold ${statusClass}`}
+                            >
+                              {statusLabel}
+                            </span>
+                            <span className="text-[9px] text-navy-subtle">
+                              {formatHistoryTimestamp(entry.timestamp)}
+                            </span>
+                          </div>
+                          <p className="truncate font-medium text-navy" title={`${entry.datasetName} (${entry.sheetName})`}>
+                            {entry.datasetName} &middot; {entry.sheetName}
+                          </p>
+                          <p className="text-navy-muted">
+                            {entry.stepCount} {entry.stepCount === 1 ? 'step' : 'steps'} &middot;{' '}
+                            {entry.changedCellCount} edits &middot; {entry.removedRowCount} removed
+                            {entry.beforeScore !== null && entry.afterScore !== null
+                              ? ` · Score ${entry.beforeScore.toFixed(1)} → ${entry.afterScore.toFixed(1)}`
+                              : ''}
+                          </p>
+                          {entry.outputTarget && (
+                            <p className="truncate text-[9px] text-navy-subtle" title={entry.outputTarget}>
+                              Output: {entry.outputTarget}
+                            </p>
+                          )}
+                          <ul className="space-y-0.5 border-t border-surface-border pt-1 text-[9px] text-navy-subtle">
+                            {entry.steps.map((s) => (
+                              <li key={`${entry.id}-${s.order}`} className="truncate" title={`${s.order}. ${s.label} — ${s.detail}`}>
+                                {s.order}. {s.label} ({s.detail})
+                              </li>
+                            ))}
+                          </ul>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>
