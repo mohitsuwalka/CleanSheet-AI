@@ -194,6 +194,20 @@
             client IP addresses. These counters exist only in process memory, reset when the server
             restarts, and are used solely for rate limiting.
           </li>
+          <li>
+            <strong>Vercel Web Analytics (standalone website only):</strong> On the standalone web
+            application (not inside the Microsoft Excel Add-in), CleanSheet AI uses Vercel Web
+            Analytics to measure aggregate page-view statistics. Spreadsheet contents, uploaded
+            filenames, worksheet names, cell values, user prompts, and BYOK API keys are never sent
+            to analytics, and URL query parameters and fragments are stripped before analytics
+            events are sent. For details on how Vercel processes technical analytics data, see
+            <a
+              href="https://vercel.com/legal/privacy-policy"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Vercel&apos;s Privacy Policy</a
+            >.
+          </li>
         </ul>
 
         <h2>5. Cleaning History, Quality Reports &amp; Workbook Safety</h2>

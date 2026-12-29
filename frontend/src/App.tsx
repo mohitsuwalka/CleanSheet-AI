@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Analytics, type BeforeSendEvent } from '@vercel/analytics/react';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { AIDataAssistantCard } from './components/AIDataAssistantCard';
 import { AIProviderCard } from './components/AIProviderCard';
@@ -21,6 +22,17 @@ import type {
 import type { ExcelRangeData } from './types/excel';
 
 const COLD_START_NOTICE_MS = 4000;
+
+function sanitizeAnalyticsEvent(event: BeforeSendEvent): BeforeSendEvent {
+  try {
+    const parsed = new URL(event.url);
+    parsed.search = '';
+    parsed.hash = '';
+    return { ...event, url: parsed.toString() };
+  } catch {
+    return { ...event, url: event.url.split('#')[0].split('?')[0] };
+  }
+}
 
 export default function App() {
   const hostInfo = getExcelHostInfo();
@@ -389,6 +401,7 @@ export default function App() {
           </nav>
         </div>
       </footer>
+      {!isExcel && <Analytics beforeSend={sanitizeAnalyticsEvent} />}
     </div>
   );
 }
