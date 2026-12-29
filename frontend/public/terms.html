@@ -88,16 +88,24 @@
 
         <h2>1. Acceptance of Terms</h2>
         <p>
-          By using the CleanSheet AI Microsoft Excel Add-in and supporting backend API, you agree
-          to these Terms of Service. If you do not agree, do not use the service.
+          By using the CleanSheet AI Microsoft Excel Add-in, standalone browser workspace, and
+          supporting backend API, you agree to these Terms of Service. If you do not agree, do not
+          use the service.
         </p>
 
         <h2>2. Cleaning Modes &amp; BYOK Responsibility</h2>
         <ul>
           <li>
-            <strong>Basic Cleaning mode:</strong> Provides deterministic data quality profiling
-            and manual cleaning operations (Trim Spaces, Remove Duplicates, Find and Replace,
-            Standardize Text, and Handle Missing Values) without requiring an AI API key.
+            <strong>Basic Cleaning mode:</strong> Provides deterministic data quality profiling,
+            five manual cleaning operations (Trim Spaces, Remove Duplicates, Find and Replace,
+            Standardize Text, and Handle Missing Values), an Applied Steps Queue with Undo/Redo,
+            Before/After quality scores, session-only cleaning history, and downloadable quality
+            reports without requiring an AI API key.
+          </li>
+          <li>
+            <strong>Standalone browser upload &amp; export:</strong> Supports uploading
+            <code>.xlsx</code> and <code>.csv</code> files (up to 10 MB; macro-enabled files
+            rejected) and downloading cleaned output as a new <code>.xlsx</code> workbook.
           </li>
           <li>
             <strong>Connect Your AI (BYOK) mode:</strong> Allows you to connect your own API key
@@ -136,6 +144,12 @@
             <strong>10 requests per minute per client IP per endpoint</strong>, subject to
             instance restarts and deployment configuration.
           </li>
+          <li>
+            File upload parsing (<code>/api/v1/files/parse</code>) and workbook export
+            (<code>/api/v1/files/export</code>) currently enforce a <strong>10 MB maximum file
+            size</strong> and an in-memory operational limit of <strong>20 requests per minute per
+            client IP per endpoint</strong>, subject to instance restarts.
+          </li>
         </ul>
 
         <h2>4. Non-Destructive Output &amp; Formula Handling</h2>
@@ -172,6 +186,7 @@
     <footer>
       <span>CleanSheet AI &middot; v1.0.0</span>
       <nav aria-label="Legal links">
+        <a href="/docs">Docs</a>
         <a href="/support">Support</a>
         <a href="/privacy">Privacy Policy</a>
         <a href="/terms">Terms of Service</a>

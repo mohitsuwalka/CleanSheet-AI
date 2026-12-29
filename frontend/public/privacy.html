@@ -113,11 +113,13 @@
         <h2>1. Basic Cleaning Mode (No AI API Key Required)</h2>
         <p>
           Basic Cleaning features (Data Quality Profiling, Trim Spaces, Remove Duplicates, Find and
-          Replace, Standardize Text, and Handle Missing Values) do not require an AI API key. When
-          you run profiling or a cleaning preview, your selected worksheet data is sent over HTTPS
-          to the CleanSheet AI backend solely to compute the requested analysis or preview in memory.
-          It is not sent to external AI providers and is not stored in a database after the request
-          completes.
+          Replace, Standardize Text, Handle Missing Values, Applied Steps Queue, and Before/After
+          Quality Scores) do not require an AI API key. This applies to both the Microsoft Excel
+          Add-in and the standalone browser workspace (<code>.xlsx</code> and <code>.csv</code>
+          uploads up to 10 MB). When you run profiling, file parsing, cleaning previews, or workbook
+          export, your data is sent over HTTPS to the CleanSheet AI backend solely to perform the
+          requested operation. It is not sent to external AI providers and is not stored in a
+          database after the request completes.
         </p>
 
         <h2>2. BYOK API Key Handling</h2>
@@ -187,15 +189,29 @@
           </li>
         </ul>
 
-        <h2>5. Excel Workbook Safety</h2>
+        <h2>5. Cleaning History, Quality Reports &amp; Workbook Safety</h2>
         <ul>
+          <li>
+            <strong>Session-only Cleaning History:</strong> CleanSheet AI maintains up to
+            <strong>50</strong> recent cleaning history entries in frontend memory only for the
+            active dataset. History is cleared when you switch datasets, clear the dataset, or
+            reload the page, and is not persisted in browser storage or on the server.
+          </li>
+          <li>
+            <strong>Locally generated quality reports:</strong> HTML and CSV quality reports are
+            generated locally in your browser from aggregate preview metadata. They exclude raw
+            spreadsheet rows, individual email addresses, API keys, credentials, and literal
+            user-entered Find/Replace or Fill Missing values. Because user-chosen filenames and
+            worksheet names are included as metadata to identify the report, avoid uploading files
+            whose names contain sensitive personal details if you plan to share a report.
+          </li>
           <li>
             AI responses are validated against a strict allowlist of deterministic cleaning
             operations; CleanSheet AI does not execute arbitrary AI-generated code.
           </li>
           <li>
-            Original worksheets are never overwritten automatically. Approved output is written
-            exclusively to a new worksheet.
+            Original worksheets and uploaded files are never overwritten automatically. Approved
+            output is written exclusively to a new worksheet or downloaded as a new workbook.
           </li>
         </ul>
 
@@ -210,6 +226,7 @@
     <footer>
       <span>CleanSheet AI &middot; v1.0.0</span>
       <nav aria-label="Legal links">
+        <a href="/docs">Docs</a>
         <a href="/support">Support</a>
         <a href="/privacy">Privacy Policy</a>
         <a href="/terms">Terms of Service</a>

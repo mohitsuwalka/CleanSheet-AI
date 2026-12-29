@@ -100,7 +100,8 @@
       <article class="card">
         <h1>Support</h1>
         <p>
-          Help and beginner-friendly troubleshooting for the CleanSheet AI Microsoft Excel Add-in.
+          Help and beginner-friendly troubleshooting for the CleanSheet AI Microsoft Excel Add-in
+          and standalone browser workspace.
         </p>
 
         <h2>Contact &amp; Documentation</h2>
@@ -124,7 +125,15 @@
         </ul>
         <p>Support is provided on a best-effort basis without a guaranteed response time or SLA.</p>
 
-        <h2>Quick Start</h2>
+        <h2>Quick Start — Standalone Browser</h2>
+        <ol>
+          <li>Open <a href="https://clean-sheet-ai-mu.vercel.app">https://clean-sheet-ai-mu.vercel.app</a> in a modern browser.</li>
+          <li>Upload an <code>.xlsx</code> or <code>.csv</code> file (up to 10 MB), or click <strong>Try Sample Dataset</strong> to explore with fictional data.</li>
+          <li>Add cleaning operations to the <strong>Applied Steps</strong> queue to preview combined changes and Before/After quality scores.</li>
+          <li>Review the preview, check the approval box, and click <strong>Download Cleaned Excel (.xlsx)</strong> (or download an <code>.html</code> / <code>.csv</code> quality report).</li>
+        </ol>
+
+        <h2>Quick Start — Microsoft Excel Add-in</h2>
         <ol>
           <li>Open a workbook in Microsoft Excel and select the cells you want to inspect.</li>
           <li>Click <strong>Read Selected Range</strong> to load the data into CleanSheet AI.</li>
@@ -134,13 +143,27 @@
           </li>
           <li>
             Use <strong>Manual Cleaning Toolbox</strong> (or connect your own API key in
-            <strong>Connect Your AI</strong>) to preview changes before approving them.
+            <strong>Connect Your AI</strong>) to queue operations and preview combined changes.
           </li>
           <li>
             Review the Before/After preview, check the approval box, and click
             <strong>Create Cleaned Worksheet</strong>.
           </li>
         </ol>
+
+        <h2>Reporting a Bug</h2>
+        <p>When emailing support about an issue, please include:</p>
+        <ul>
+          <li>Platform (Standalone Browser, Excel Desktop, or Excel for the web) and browser/Excel version</li>
+          <li>Steps to reproduce the issue</li>
+          <li>The exact error message or HTTP status code (if shown)</li>
+          <li>Expected behavior versus what actually happened</li>
+        </ul>
+        <div class="notice">
+          <strong>Security warning:</strong> Never email passwords, AI provider API keys,
+          credentials, or sensitive spreadsheets. Describe the issue using synthetic or non-sensitive
+          examples instead.
+        </div>
 
         <h2>Supported Excel Platforms</h2>
         <ul>
@@ -170,7 +193,8 @@
           <li>
             <strong>Why does the first request sometimes take longer?</strong>
             The backend runs on Render Free, which can experience a short cold-start delay after
-            inactivity. Wait a moment and click Check or retry.
+            inactivity. Wait a moment while the header status shows <em>Waking up...</em>, or click
+            <strong>Offline &middot; Retry</strong> to reconnect.
           </li>
           <li>
             <strong>Why did I see HTTP 429?</strong>

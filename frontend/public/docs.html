@@ -132,19 +132,21 @@
       <article class="card">
         <h1>CleanSheet AI Documentation</h1>
         <p>
-          CleanSheet AI is a Microsoft Excel Add-in that helps you inspect, validate, and clean
-          messy spreadsheet data using deterministic manual tools and optional natural-language AI
-          planning.
+          CleanSheet AI helps you inspect, validate, and clean messy spreadsheet data both as a
+          <strong>Microsoft Excel Add-in</strong> and as a <strong>standalone browser workspace</strong>
+          using deterministic manual tools and optional natural-language AI planning.
         </p>
 
         <div class="notice">
           <strong>Non-destructive by design:</strong> CleanSheet AI never overwrites your original
-          worksheet automatically. Approved output is always written to a new worksheet (for
-          example, <code>Cleaned Data</code>).
+          worksheet or uploaded file automatically. Approved output is always written to a new
+          worksheet (for example, <code>Cleaned Data</code>) or downloaded as a new
+          <code>.xlsx</code> workbook.
         </div>
 
         <h2>1. Supported Platforms</h2>
         <ul>
+          <li><strong>Standalone web browser:</strong> Upload <code>.xlsx</code> or <code>.csv</code> files (up to 10 MB) or click <strong>Try Sample Dataset</strong> without installing Excel.</li>
           <li>Microsoft Excel Desktop on Windows (Microsoft 365, Excel 2016/2019 or later)</li>
           <li>Microsoft Excel Desktop on Mac (Microsoft 365, Excel 2016/2019 or later)</li>
           <li>Microsoft Excel for the web</li>
@@ -152,11 +154,12 @@
 
         <h2>2. Basic Cleaning Mode (No AI Key Required)</h2>
         <p>
-          The default <strong>Basic Cleaning</strong> tab works without any AI provider API key.
-          Select cells in your worksheet, click <strong>Read Selected Range</strong> to load
-          values, displayed text, formulas, and number formats, and then run profiling or manual
-          cleaning operations.
+          The default <strong>Basic Cleaning</strong> tab works without any AI provider API key:
         </p>
+        <ul>
+          <li><strong>In Excel:</strong> Select cells in your worksheet and click <strong>Read Selected Range</strong> to load values, displayed text, formulas, and number formats.</li>
+          <li><strong>In a standalone browser:</strong> Upload an <code>.xlsx</code> or UTF-8 <code>.csv</code> file (up to 10 MB; macro-enabled <code>.xlsm</code> files are rejected), choose a worksheet if the workbook has multiple sheets, or click <strong>Try Sample Dataset</strong> to explore with a fictional 17-row customer sheet (<code>Sample Customers</code>).</li>
+        </ul>
 
         <h2>3. Automatic Data Quality Profiler</h2>
         <p>
@@ -228,22 +231,55 @@
           this release.
         </p>
 
-        <h2>6. Preview, Approval &amp; Creating a Cleaned Worksheet</h2>
-        <ol>
-          <li>Generate a preview (either <strong>Preview Changes</strong> in Basic Cleaning or <strong>Preview Accepted Steps</strong> after accepting/rejecting AI-proposed steps).</li>
-          <li>Inspect the <strong>Changes</strong>, <strong>Before</strong>, and <strong>After</strong> tabs along with summary counts and warnings.</li>
-          <li>Check the explicit approval checkbox (and the formula acknowledgement checkbox if formulas are present).</li>
-          <li>Click <strong>Create Cleaned Worksheet</strong>. CleanSheet AI creates a new unique sheet (e.g., <code>Cleaned Data</code>, <code>Cleaned Data 2</code>) and leaves your original worksheet untouched.</li>
-        </ol>
-
-        <h2>7. Formula Handling Limitations</h2>
+        <h2>6. Applied Steps Queue, Undo/Redo &amp; Approval</h2>
         <p>
-          When your selected range contains Excel formulas, CleanSheet AI warns you before writing
-          output. The new cleaned worksheet receives the <strong>calculated values</strong> rather
-          than copied live formulas. Keep your original worksheet as the source of live formulas.
+          In the <strong>Manual Cleaning Toolbox</strong>, the operation form acts as a draft so
+          you can build a multi-step pipeline without modifying already queued steps:
+        </p>
+        <ol>
+          <li>Configure an operation and click <strong>Add Step to Queue</strong> (up to <strong>20 steps</strong> maximum).</li>
+          <li>CleanSheet AI automatically recalculates the combined sequential preview from your <strong>original</strong> dataset values whenever the queue changes.</li>
+          <li>Use <strong>Undo</strong>, <strong>Redo</strong>, individual step <strong>Remove</strong>, or <strong>Clear All</strong> (undoable) to refine the pipeline. Adding a new step after Undo discards the redo branch.</li>
+          <li>Inspect the <strong>Changes</strong>, <strong>Before</strong>, and <strong>After</strong> tabs along with summary counts and warnings. When duplicate removal changes the row count, review the <strong>After</strong> tab for the exact kept rows.</li>
+          <li>Check the explicit approval checkbox (and the formula acknowledgement checkbox if formulas are present). Changing the queue resets approval automatically.</li>
+          <li>Click <strong>Create Cleaned Worksheet</strong> (in Excel) to write to a new sheet (e.g., <code>Cleaned Data</code>, <code>Cleaned Data 2</code>), or <strong>Download Cleaned Excel (.xlsx)</strong> (in a browser) to download a new workbook with other <code>.xlsx</code> sheets preserved.</li>
+        </ol>
+        <p>
+          In <strong>Connect Your AI</strong> mode, review AI-proposed steps, accept or reject
+          individual steps, click <strong>Preview Accepted Steps</strong>, and approve before
+          writing or downloading output.
         </p>
 
-        <h2>8. Current Request Limits</h2>
+        <h2>7. Before &amp; After Data Quality Score</h2>
+        <p>
+          Every combined pipeline preview includes an automatic <strong>Before &amp; After Data
+          Quality Score</strong> calculated with the same deterministic profiler on both the
+          original and final cleaned datasets:
+        </p>
+        <ul>
+          <li>Displays <strong>Before</strong> and <strong>After</strong> scores to one decimal place (<code>/ 100</code>) along with grades (<code>Excellent</code>, <code>Good</code>, <code>Fair</code>, <code>Needs Attention</code>).</li>
+          <li>Shows an honest score delta badge: green when improved, neutral <em>No score change</em> when unchanged, or amber when decreased.</li>
+          <li>Expand <strong>View issue breakdown</strong> to compare all seven categories: Duplicate rows, Missing cells, Invalid emails, Whitespace issues, Inconsistent casing, Empty rows &amp; columns, and Data type warnings.</li>
+          <li><strong>Rate-based scoring note:</strong> Because penalties are rate-based, removing rows (such as duplicates) shrinks the denominator and can slightly shift percentage-based penalties even when issue counts decrease. If a cleaned dataset has no data rows left, the comparison is shown as unavailable.</li>
+        </ul>
+
+        <h2>8. Session Cleaning History &amp; Quality Reports</h2>
+        <ul>
+          <li><strong>Cleaning History (session-only):</strong> Tracks up to <strong>50</strong> recent entries in browser/task-pane memory for the current dataset only, showing newest first with timestamps and distinct statuses: <em>Previewed</em>, <em>Worksheet Created</em>, and <em>Download Initiated</em>. History clears automatically when you switch datasets, clear the dataset, or reload.</li>
+          <li><strong>Download Quality Report (<code>.html</code>):</strong> Generates a standalone, print-friendly HTML summary locally in your browser. Open the downloaded file and use <em>Print → Save as PDF</em> to archive a PDF copy.</li>
+          <li><strong>Download Summary (<code>.csv</code>):</strong> Exports a structured, formula-injection-protected CSV summary of metadata, scores, seven issue categories, safe operation summaries, metrics, and warnings.</li>
+          <li><strong>Privacy in reports:</strong> Reports contain aggregate metadata and safe configuration summaries only — never raw spreadsheet rows, individual email addresses, API keys, credentials, or literal user-entered Find/Replace or Fill Missing text. User-chosen filenames and worksheet names appear as identification metadata.</li>
+        </ul>
+
+        <h2>9. Formula Handling Limitations</h2>
+        <p>
+          When your selected range or uploaded sheet contains Excel formulas, CleanSheet AI warns
+          you before writing output. The new cleaned worksheet or exported <code>.xlsx</code>
+          receives the <strong>calculated values</strong> rather than copied live formulas. Keep
+          your original worksheet or file as the source of live formulas.
+        </p>
+
+        <h2>10. Current Request Limits</h2>
         <div class="table-wrap">
           <table>
             <thead>
@@ -281,18 +317,19 @@
           </table>
         </div>
 
-        <h2>9. Troubleshooting</h2>
+        <h2>11. Troubleshooting</h2>
         <h3>Backend connection errors</h3>
         <p>
-          Click <strong>Check</strong> in the Backend Service card on the Basic Cleaning tab to
-          confirm the API status is <strong>API Online</strong>. If it remains offline, check your
-          internet connection and try again after a few seconds.
+          Check the status pill in the top header. When connected, it displays
+          <strong>API Online</strong>. If it shows <strong>Offline &middot; Retry</strong>, check
+          your internet connection and click the pill (or the <strong>Retry</strong> button in the
+          offline banner) to reconnect.
         </p>
         <h3>Render cold starts</h3>
         <p>
-          The backend runs on Render Free, which spins down after inactivity. The first request
-          after an idle period may take extra time (often 30–60 seconds) while the server wakes up.
-          Wait a moment and retry your action.
+          The backend runs on Render Free, which spins down after inactivity. After a short delay,
+          the header and status banner display <em>Waking up CleanSheet AI...</em> while the server
+          starts (often 30–60 seconds). Wait a moment and retry if needed.
         </p>
         <h3>Excel add-in loading problems</h3>
         <p>
@@ -308,7 +345,7 @@
           <li><strong>Rate limit (429):</strong> Wait for the retry period shown in the error message before trying again.</li>
         </ul>
 
-        <h2>10. Contact Support</h2>
+        <h2>12. Contact Support</h2>
         <p>
           Questions or bug reports? Email
           <a href="mailto:rohitsuwalka616@gmail.com">rohitsuwalka616@gmail.com</a> or visit the
