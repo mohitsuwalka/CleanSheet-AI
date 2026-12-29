@@ -149,7 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=resolved_settings.app_version,
         description=(
             "Reusable backend API and declarative Pandas/OpenPyXL cleaning engine "
-            "for CleanSheet AI (Excel Add-in and future web application)."
+            "for CleanSheet AI (Excel Add-in and standalone browser application)."
         ),
         debug=resolved_settings.debug if not is_prod else False,
         docs_url=None if is_prod else "/docs",
