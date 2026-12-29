@@ -9,7 +9,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import log_unexpected_error, register_exception_handlers
 
 ALLOWED_CORS_METHODS = ["GET", "POST", "OPTIONS"]
 ALLOWED_CORS_HEADERS = [
@@ -170,9 +170,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def add_security_headers(request: Request, call_next) -> Response:
         try:
             response = await call_next(request)
-        except Exception:
+        except Exception as exc:
             # Ensure even unexpected errors inside middleware/routes return a safe,
             # non-leaking JSON 500 response with security headers attached.
+            log_unexpected_error(request, exc)
             response = JSONResponse(
                 status_code=500,
                 content={
