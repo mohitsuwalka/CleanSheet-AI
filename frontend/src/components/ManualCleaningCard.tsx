@@ -859,7 +859,14 @@ export function ManualCleaningCard({
         <div className="mt-3 flex items-start gap-2 rounded-md border border-surface-border bg-surface-muted p-2.5 text-[11px] text-navy-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy-subtle" aria-hidden="true" />
           <p>
-            Click <strong>Read Selected Range</strong> first to load worksheet data before cleaning.
+            {isExcel ? (
+              <>
+                Click <strong>Read Selected Range</strong> first to load worksheet data before
+                cleaning.
+              </>
+            ) : (
+              'Upload an .xlsx or .csv file, or click Try Sample Dataset, to begin cleaning.'
+            )}
           </p>
         </div>
       ) : rangeData.isEmpty ? (

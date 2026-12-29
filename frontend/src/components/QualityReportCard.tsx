@@ -16,6 +16,7 @@ import type { ExcelRangeData } from '../types/excel';
 interface QualityReportCardProps {
   rangeData: ExcelRangeData | null;
   datasetKey?: number;
+  isExcel?: boolean;
 }
 
 const ISSUE_TYPE_LABELS: Record<IssueType, string> = {
@@ -63,7 +64,11 @@ function getScoreColors(score: number): {
   };
 }
 
-export function QualityReportCard({ rangeData, datasetKey }: QualityReportCardProps) {
+export function QualityReportCard({
+  rangeData,
+  datasetKey,
+  isExcel = true,
+}: QualityReportCardProps) {
   const [report, setReport] = useState<QualityReport | null>(null);
   const [analyzedDatasetKey, setAnalyzedDatasetKey] = useState<number | null>(null);
   const [analyzedRangeRef, setAnalyzedRangeRef] = useState<ExcelRangeData | null>(null);
@@ -233,8 +238,14 @@ export function QualityReportCard({ rangeData, datasetKey }: QualityReportCardPr
         <div className="mt-3 flex items-start gap-2 rounded-md border border-surface-border bg-surface-muted p-2.5 text-[11px] text-navy-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy-subtle" aria-hidden="true" />
           <p>
-            Click <strong>Read Selected Range</strong> above first to load worksheet data for
-            analysis.
+            {isExcel ? (
+              <>
+                Click <strong>Read Selected Range</strong> above first to load worksheet data for
+                analysis.
+              </>
+            ) : (
+              'Upload an .xlsx or .csv file, or click Try Sample Dataset, to analyze data quality.'
+            )}
           </p>
         </div>
       )}

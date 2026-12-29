@@ -169,6 +169,50 @@ export default function App() {
           </div>
         </div>
 
+        {/* Compact workflow, trust statements, and Excel Add-in link (standalone browser only) */}
+        {!isExcel && (
+          <section
+            aria-label="How CleanSheet AI works"
+            className="flex flex-col gap-2 rounded-lg border border-surface-border bg-surface px-3.5 py-2.5 text-[11px] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          >
+            <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium text-navy">
+              <li className="inline-flex items-center gap-1.5">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">
+                  1
+                </span>
+                Upload or Try Sample
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">
+                  2
+                </span>
+                Analyze &amp; Queue Steps
+              </li>
+              <li className="inline-flex items-center gap-1.5">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">
+                  3
+                </span>
+                Review &amp; Download .xlsx
+              </li>
+            </ol>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-navy-subtle">
+              <span>No sign-up required</span>
+              <span aria-hidden="true">&middot;</span>
+              <span>No AI key needed for Basic Cleaning</span>
+              <span aria-hidden="true">&middot;</span>
+              <span>Originals never overwritten</span>
+              <span aria-hidden="true" className="hidden sm:inline">&middot;</span>
+              <a
+                href="/docs"
+                className="font-medium text-brand hover:underline"
+              >
+                Using Excel? View Add-in setup guide
+              </a>
+            </div>
+          </section>
+        )}
+
         {/* Friendly cold-start & offline banners (shown only when needed) */}
         {isWaking && isLoading && (
           <div
@@ -215,7 +259,7 @@ export default function App() {
             {mode === 'basic' && (
               <>
                 <SelectedRangeCard hostInfo={hostInfo} onRangeLoaded={handleRangeLoaded} />
-                <QualityReportCard rangeData={rangeData} datasetKey={datasetKey} />
+                <QualityReportCard rangeData={rangeData} datasetKey={datasetKey} isExcel={isExcel} />
                 <ManualCleaningCard
                   hostInfo={hostInfo}
                   rangeData={rangeData}
@@ -263,7 +307,7 @@ export default function App() {
               />
             </div>
             <div className="flex flex-col gap-4 lg:col-span-7">
-              <QualityReportCard rangeData={rangeData} datasetKey={datasetKey} />
+              <QualityReportCard rangeData={rangeData} datasetKey={datasetKey} isExcel={isExcel} />
             </div>
           </div>
         )}
@@ -324,7 +368,7 @@ export default function App() {
               rel="noopener noreferrer"
               className="hover:text-brand hover:underline"
             >
-              Support
+              Support &amp; Feedback
             </a>
             <a
               href="/privacy"
