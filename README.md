@@ -1,96 +1,121 @@
 # CleanSheet AI
 
-CleanSheet AI is a Microsoft Excel Add-in that helps users clean, standardize, validate, and analyze messy spreadsheet data using natural-language AI prompts (translated into safe, structured JSON operations) and deterministic manual cleaning tools.
+**Your Intelligent Excel Data Assistant**
 
-The backend is designed as a **host-agnostic Python API** built with FastAPI, Pandas, and OpenPyXL so it can power both the Excel Add-in and a future standalone web application without rewriting the cleaning engine.
+CleanSheet AI helps you inspect, validate, standardize, and clean messy spreadsheet data both as a **Standalone Browser Workspace** and as a **Microsoft Excel Add-in** (Desktop and Web). It combines deterministic manual cleaning tools, transparent quality scoring, and optional Bring-Your-Own-Key (BYOK) natural-language AI planning backed by a reusable Python FastAPI engine.
 
-> **Current status:** Foundation scaffold only (v0.1.0). Excel worksheet reading/writing, data-quality analysis, and AI prompt cleaning are **not yet implemented or tested inside Microsoft Excel**.
+---
+
+## Live Links
+
+| Resource | URL |
+| --- | --- |
+| **Browser App** | https://clean-sheet-ai-mu.vercel.app/ |
+| **Documentation** | https://clean-sheet-ai-mu.vercel.app/docs |
+| **Support** | https://clean-sheet-ai-mu.vercel.app/support |
+| **Privacy Policy** | https://clean-sheet-ai-mu.vercel.app/privacy |
+| **Terms of Service** | https://clean-sheet-ai-mu.vercel.app/terms |
+| **Backend Health** | https://cleansheet-ai-vl02.onrender.com/api/v1/health |
+
+---
+
+## Key Features (v1.0.0)
+
+### Dual-Mode Experience
+- **Standalone Browser Mode:** Upload `.xlsx` or UTF-8 `.csv` files (up to **10 MB**, macro-enabled `.xlsm` rejected), switch between worksheets, or click **Try Sample Dataset** (`Sample Customers`, 18 rows × 6 columns of fictional data).
+- **Microsoft Excel Add-in:** Compact `Office.js` task pane for Excel Desktop (Windows/Mac) and Excel for the web. Reads the selected range and writes approved output strictly to a **new** `Cleaned Data` worksheet.
+
+### Deterministic Data Cleaning & Profiling (No AI Key Required)
+- **Automatic Data Quality Profiler:** Transparent score out of `100`, grade (`Excellent`, `Good`, `Fair`, `Needs Attention`), penalty breakdown, and detailed findings table.
+- **Five Deterministic Operations:**
+  1. **Trim Spaces** (`trim_whitespace`)
+  2. **Remove Duplicates** (`remove_duplicates`)
+  3. **Find and Replace** (`find_replace`, exact/contains, optional case sensitivity)
+  4. **Standardize Text** (`change_case`: `UPPERCASE`, `lowercase`, `Title Case`)
+  5. **Handle Missing Values** (`fill_missing`)
+- **Applied Steps Queue & Undo/Redo:** Queue up to **20** sequential steps, undo/redo, remove individual steps, or clear all (undoable). Every recalculation runs from the **original** dataset values.
+- **Before & After Data Quality Score:** Atomic backend comparison with score delta, grade transition, and a collapsible 7-category breakdown (Duplicate rows, Missing cells, Invalid emails, Whitespace issues, Inconsistent casing, Empty rows & columns, Data type warnings).
+- **Session Cleaning History:** Memory-only history capped at **50** entries for the active dataset, tracking *Previewed*, *Worksheet Created*, and *Download Initiated* statuses.
+- **Downloadable Quality Reports:** Client-side, print-ready **HTML report** (`.html`, Print → Save as PDF) and formula-injection-safe **CSV summary** (`.csv`) containing aggregate metadata and safe operation summaries only.
+
+### Optional AI Natural-Language Planning (BYOK)
+- **Connect Your AI** supports **OpenAI**, **Google Gemini** (default `gemini-3.5-flash-lite`), and **Anthropic Claude**.
+- AI responses are validated into the five allowlisted deterministic cleaning operations only — arbitrary AI-generated code is never executed.
+- **Local AI (Ollama / LM Studio)** is shown as *Coming Soon* and is not active in v1.0.0.
 
 ---
 
 ## Architecture Overview
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full system diagram, security boundaries, and frontend–add-in–backend communication protocol.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete v1.0.0 system design, API endpoints, security boundaries, and data flows.
 
-```
-CleanSheet-AI/
-├── docs/
-│   ├── ARCHITECTURE.md            # System design & communication flow
-│   └── DEVELOPMENT_CHECKLIST.md   # Phased build & verification checklist
-├── frontend/                      # React + TypeScript + Tailwind CSS + Vite + Office.js
-│   ├── manifest.xml               # Excel Task Pane add-in manifest
-│   ├── public/assets/             # Add-in ribbon icons (16, 32, 64, 80 px)
-│   └── src/
-│       ├── components/            # Minimal SaaS task pane UI shell
-│       ├── services/              # Office.js adapter & typed FastAPI client
-│       └── types/                 # TypeScript contracts
-└── backend/                       # Reusable Python FastAPI backend
-    ├── pyproject.toml             # Project config & dependency ranges
-    ├── requirements.txt           # Pip-compatible dependency list
-    └── app/
-        ├── api/v1/                # Versioned REST endpoints (/api/v1/health)
-        ├── core/                  # Settings & exception handling
-        ├── schemas/               # Host-agnostic Pydantic request/response models
-        └── services/
-            ├── cleaning_engine/   # Declarative Pandas/OpenPyXL operations (no exec)
-            └── ai/                # Structured JSON LLM planner contract
+```mermaid
+flowchart LR
+    Browser["Standalone Browser\n(.xlsx / .csv Upload)"] -->|HTTPS JSON\n/ Multipart| API
+    Excel["Microsoft Excel\n(Desktop / Web)"] <-->|Office.js\nExcel.run| TaskPane["Frontend Task Pane\n(React + TS + Vite)"]
+    TaskPane <-->|HTTPS JSON\n/api/v1/*| API["FastAPI Backend\n(Python 3.13 on Render)"]
+    API --> Engine["Deterministic Engine\n(Profiler + Pipeline)"]
+    API --> Files["Safe XLSX / CSV I/O\n(OpenPyXL + Body Limits)"]
+    API --> AI["BYOK AI Planner\n(Allowlisted JSON)"]
+    AI -.->|Per-request\nX-AI-* Headers| LLM["OpenAI / Gemini / Anthropic"]
 ```
 
 ---
 
-## Security & Safety Principles
+## Security & Privacy Highlights
 
-- **No arbitrary code execution:** AI prompts are planned into a strictly typed, whitelisted JSON schema (`CleaningOperation`). Arbitrary Python, JS, or Excel formula execution is prohibited.
-- **No frontend secrets:** All LLM API keys and credentials live exclusively in backend environment variables (`backend/.env`).
-- **Explicit user approval:** Original worksheet data must never be overwritten automatically; changes require a preview and explicit confirmation.
-- **No mock Excel data:** Outside Microsoft Excel, the app clearly reports *Standalone Browser* mode and displays no fabricated spreadsheet data.
+- **Non-destructive by design:** Original Excel worksheets and uploaded files are never overwritten. Approved results are written to a new `Cleaned Data` worksheet (Excel) or downloaded as a new `.xlsx` workbook (browser).
+- **Explicit approval & formula acknowledgement:** Users must review the Before/After preview and explicitly approve output; formula-containing ranges require a separate acknowledgement that calculated values (not live formulas) are written.
+- **BYOK key lifecycle:** User API keys stay in **React in-memory state only** (never saved in `localStorage`, `sessionStorage`, cookies, or IndexedDB), are sent per request in `X-AI-*` HTTPS headers, are cleared when leaving *Connect Your AI* mode or disconnecting, and are not logged or persisted by CleanSheet AI. Server-side `.env` fallback is **disabled by default** (`ALLOW_SERVER_AI_FALLBACK=false`).
+- **AI data minimization & consent:** AI planning requires explicit user consent and sends only column headers, row/column counts, up to 5 sample rows (max 40 characters per cell), and the user's prompt.
+- **Upload & export protections:** `10 MB` max file size, pure ASGI streaming body limits (`11 MB` parse / `22 MB` export), `50 MB` decompressed ZIP cap, zip-slip/encryption/macro rejection, and Excel/CSV formula-injection neutralization.
+- **Report privacy:** Quality reports exclude raw spreadsheet rows, individual email addresses, API keys, and literal user-entered Find/Replace or Fill Missing text.
+- **Production hardening:** `DEBUG=false`, `/docs` disabled (`404`) in production, strict CORS, HSTS, `X-Content-Type-Options: nosniff`, and per-IP rate limiting (`10/min` AI endpoints, `20/min` file endpoints).
 
----
-
-## Prerequisites
-
-- **Node.js** 18+ (tested in this workspace with Node v26.13.1, npm 11.20.0)
-- **Python** 3.11–3.13 (managed in this workspace with `uv` 0.13.7 + Python 3.13.18)
-- **Microsoft Excel** (Desktop or Web) — required later when sideloading and testing `frontend/manifest.xml`
+*Note:* Starlette's multipart parser (`SpooledTemporaryFile`) may transiently spool uploaded files larger than 1 MB to OS temporary storage until the request completes and the handle is closed.
 
 ---
 
-## Running Locally
+## Technology Stack
 
-### 1. Run the Backend (FastAPI)
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React `18.3.1`, TypeScript `5.6.3`, Tailwind CSS `3.4.15`, Vite `6.0.0`, `lucide-react` `0.460.0`, Office.js (`@types/office-js` `1.0.400`) |
+| **Backend** | Python `3.11–3.13` (prod `3.13.18`), FastAPI `>=0.115,<1`, Uvicorn `>=0.32,<1`, Pydantic `>=2.9,<3`, Pydantic Settings `>=2.6,<3`, Pandas `>=2.2.3,<3`, OpenPyXL `>=3.1.5,<4`, `httpx` `>=0.27.2,<1`, `python-multipart` `>=0.0.20,<1` |
+| **Hosting** | Vercel (frontend) & Render Free (backend) |
+
+---
+
+## Local Development Setup
+
+### Prerequisites
+- **Node.js** 18+ (22 recommended)
+- **Python** 3.11–3.13 (workspace uses `uv` + Python 3.13)
+- **Microsoft Excel** (optional — required only for sideloading the add-in)
+
+### 1. Start the Backend (FastAPI)
 
 From `backend/`:
 
 ```powershell
-# Copy env template (optional for health check; required later for AI keys)
 Copy-Item .env.example .env
-
-# Activate the virtual environment created by uv
 .\.venv\Scripts\Activate.ps1
-
-# Start the API server
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify:
-- Health endpoint: `http://127.0.0.1:8000/api/v1/health`
-- Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
+- Health check: `http://127.0.0.1:8000/api/v1/health`
+- Local Swagger docs (development only): `http://127.0.0.1:8000/docs`
 
-### 2. Install & Verify Local HTTPS Dev Certificates (One-Time)
+### 2. Install Local HTTPS Dev Certificates (One-Time, for Excel Add-in)
 
-Microsoft Excel requires Add-ins to be served over **trusted HTTPS** (`https://localhost:3000`). From `frontend/`:
+From `frontend/`:
 
 ```powershell
-# Generate and trust Microsoft's Office Add-in development certificate
 npm run certs:install
-
-# Confirm the certificate is installed and trusted
 npm run certs:verify
 ```
 
-When prompted by Windows Security, approve trusting **"Developer CA for Microsoft Office Add-ins"**.
-
-### 3. Run the Frontend (React + Vite over HTTPS)
+### 3. Start the Frontend (React + Vite over HTTPS)
 
 From `frontend/`:
 
@@ -100,7 +125,7 @@ From `frontend/`:
 npm run dev
 ```
 
-If you want plain HTTP for quick browser-only UI checks:
+For plain HTTP browser-only checks:
 
 ```powershell
 npm run dev:http
@@ -108,39 +133,45 @@ npm run dev:http
 
 ### 4. Sideload into Microsoft Excel Desktop (Windows)
 
-> **Important:** Sideloading and Excel integration have **not** been tested yet. Complete these steps in Excel Desktop after both backend and HTTPS frontend are running.
-
-1. Start the **backend** (`uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`).
-2. Start the **frontend** over HTTPS (`npm run dev` in `frontend/`).
-3. Verify `https://localhost:3000/index.html` loads in your browser with no certificate warning.
-4. Sideload `frontend/manifest.xml` into Excel Desktop using either method:
-   - **Option A — Shared Folder Catalog (manual):**
-     1. Create a local folder (e.g., `C:\ExcelAddins`) and share it on Windows (Right-click → Properties → Sharing → Share). Copy `frontend\manifest.xml` into it.
-     2. In Excel, open **File → Options → Trust Center → Trust Center Settings → Trusted Add-in Catalogs**.
-     3. Paste the network share path (e.g., `\\<YourPCName>\ExcelAddins`), click **Add catalog**, check **Show in Menu**, click **OK**, and restart Excel.
-     4. Open a workbook → **Home → Add-ins** (or **Insert → My Add-ins**) → **Shared Folder** → select **CleanSheet AI** → **Add**.
-   - **Option B — Office Add-in Debugging CLI:**
-     ```powershell
-     cd frontend
-     npx --yes office-addin-debugging start manifest.xml desktop
-     ```
-5. Click **Open CleanSheet** on the **Home** tab to open the task pane and confirm it detects **Microsoft Excel** and **API Online**.
+1. Ensure both the backend (`:8000`) and HTTPS frontend (`https://localhost:3000`) are running.
+2. Sideload `frontend/manifest.xml` via **Shared Folder Catalog** (`File → Options → Trust Center → Trust Center Settings → Trusted Add-in Catalogs`) or:
+   ```powershell
+   cd frontend
+   npx --yes office-addin-debugging start manifest.xml desktop
+   ```
+3. Click **Open CleanSheet** on the **Home** tab.
 
 ---
 
-## Useful Commands
+## Useful Commands & Testing
 
 | Location | Command | Purpose |
 | --- | --- | --- |
-| `frontend/` | `npm run dev` | Start Vite dev server (HTTP) |
-| `frontend/` | `npm run dev:https` | Start Vite dev server (HTTPS via basic-ssl) |
-| `frontend/` | `npm run typecheck` | Run TypeScript type check |
+| `backend/` | `python -m unittest discover -s tests -v` | Run automated backend test suite (87 tests) |
+| `frontend/` | `npm run dev` | Start HTTPS dev server (`vite --mode https`) |
+| `frontend/` | `npm run dev:http` | Start HTTP dev server (`vite`) |
+| `frontend/` | `npm run typecheck` | Run TypeScript check (`tsc --noEmit`) |
 | `frontend/` | `npm run build` | Type-check and build production bundle |
-| `frontend/` | `npm run validate:manifest` | Validate `manifest.xml` schema |
-| `backend/` | `uvicorn app.main:app --reload` | Run FastAPI development server |
+| `frontend/` | `npm run validate:manifest` | Validate development `manifest.xml` |
+| `frontend/` | `npm audit --omit=dev` | Check frontend runtime dependencies |
+
+**Testing note:** Automated coverage includes backend unit/security tests, TypeScript checks, production build, and dependency audits (run via GitHub Actions CI on `main`). Automated browser E2E tests (e.g., Playwright) are **not** included in this release; browser and Excel host flows were verified through structured manual checklists (see [docs/DEVELOPMENT_CHECKLIST.md](docs/DEVELOPMENT_CHECKLIST.md)).
 
 ---
 
-## Development Roadmap
+## Current Limitations
 
-Track progress in [docs/DEVELOPMENT_CHECKLIST.md](docs/DEVELOPMENT_CHECKLIST.md).
+- **Local AI mode** (Ollama / LM Studio) is *Coming Soon* and inactive in v1.0.0.
+- **Render Free cold starts:** Backend may take ~30–60 seconds to wake after inactivity (handled by the in-app waking-up indicator).
+- **In-memory rate limiting:** Single-instance counters reset on server restart (`10/min` AI endpoints, `20/min` file endpoints).
+- **Formula output:** Exported/new cleaned worksheets receive calculated values, not copied live Excel formulas.
+- **Duplicate-removal diffs:** When `remove_duplicates` changes the row count, the pipeline preview displays per-step summaries and directs users to the **After** tab instead of cell-level diffs.
+- **Session-only history:** Cleaning History clears on dataset switch or page reload.
+
+---
+
+## Contact
+
+- **Operator:** Mohit Suwalka (Individual, India)
+- **Support & privacy:** rohitsuwalka616@gmail.com
+- **Security note:** Never email passwords, API keys, credentials, or sensitive spreadsheets.

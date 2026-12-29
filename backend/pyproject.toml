@@ -1,6 +1,6 @@
 [project]
 name = "cleansheet-ai-backend"
-version = "0.1.0"
+version = "1.0.0"
 description = "Reusable FastAPI backend and declarative Pandas/OpenPyXL cleaning engine for CleanSheet AI"
 requires-python = ">=3.11,<3.14"
 dependencies = [
